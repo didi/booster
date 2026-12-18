@@ -83,9 +83,9 @@ internal fun loadTransformers(classLoader: ClassLoader): List<Transformer> {
 
 @Throws(ServiceConfigurationError::class)
 private fun parse(u: URL) = try {
-    u.openStream().bufferedReader(StandardCharsets.UTF_8).readLines().filter {
-        it.isNotEmpty() && it.isNotBlank() && !it.startsWith('#')
-    }.map(String::trim).filter(::isJavaClassName)
+    u.openStream().bufferedReader(StandardCharsets.UTF_8).readLines().map {
+        it.substringBefore('#').trim()
+    }.filter { it.isNotEmpty() && isJavaClassName(it) }
 } catch (e: Throwable) {
     emptyList()
 }
