@@ -98,7 +98,11 @@ class RInlineTransformer : ClassTransformer {
         if (this.ignores.any { it.matches(klass.name) }) {
             logger.println("Ignore `${klass.name}`")
         } else if (Pattern.matches(R_REGEX, klass.name) && klass.name != appRStyleable) {
-            klass.fields.clear()
+            if (klass.fields.isNotEmpty()) {
+                klass.fields.clear()
+                // The generated static initializer would still write to the removed R fields.
+                klass.methods.removeAll { it.name == "<clinit>" }
+            }
             removedR[klass.name] = klass.bytes()
         } else {
             klass.replaceSymbolReferenceWithConstant()
