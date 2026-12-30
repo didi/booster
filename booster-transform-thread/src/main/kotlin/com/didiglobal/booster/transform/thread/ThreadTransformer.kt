@@ -1,5 +1,6 @@
 package com.didiglobal.booster.transform.thread
 
+import com.didiglobal.booster.kotlinx.Wildcard
 import com.didiglobal.booster.kotlinx.asIterable
 import com.didiglobal.booster.kotlinx.touch
 import com.didiglobal.booster.transform.ArtifactManager
@@ -32,6 +33,7 @@ import javax.xml.parsers.SAXParserFactory
 class ThreadTransformer : ClassTransformer {
 
     private lateinit var logger: PrintWriter
+    private var ignores = emptySet<Wildcard>()
     private var optimizationEnabled = DEFAULT_OPTIMIZATION_ENABLED
     private val applications = mutableSetOf<String>()
 
@@ -46,6 +48,10 @@ class ThreadTransformer : ClassTransformer {
             parser.parse(manifest, handler)
             applications.addAll(handler.applications)
         }
+        this.ignores = context.getProperty(PROPERTY_IGNORES, "").split(',')
+                .map { it.trim().removeSuffix(".class").replace('.', '/') }
+                .filter(String::isNotEmpty)
+                .map(Wildcard.Companion::valueOf).toSet()
         this.optimizationEnabled = context.getProperty(PROPERTY_OPTIMIZATION_ENABLED, DEFAULT_OPTIMIZATION_ENABLED)
         this.logger = getReport(context, "report.txt").touch().printWriter()
     }
@@ -57,6 +63,11 @@ class ThreadTransformer : ClassTransformer {
     override fun transform(context: TransformContext, klass: ClassNode): ClassNode {
         if (klass.name.startsWith(BOOSTER_INSTRUMENT)) {
             // ignore booster instrumented classes
+            return klass
+        }
+
+        if (ignores.any { it.matches(klass.name) }) {
+            logger.println("Ignore ${klass.name}")
             return klass
         }
 
