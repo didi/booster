@@ -1,0 +1,12 @@
+apply plugin: 'com.android.application'
+apply plugin: 'com.didiglobal.booster'
+
+android {
+    namespace 'com.example.booster'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 23
+        targetSdk 34
+    }
+}

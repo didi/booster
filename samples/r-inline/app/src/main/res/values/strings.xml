@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Booster sample</string>
+    <string name="greeting">Hello from Booster!</string>
+</resources>
