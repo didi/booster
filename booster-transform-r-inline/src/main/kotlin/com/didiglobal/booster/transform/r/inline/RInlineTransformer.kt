@@ -5,6 +5,7 @@ import com.didiglobal.booster.kotlinx.asIterable
 import com.didiglobal.booster.kotlinx.execute
 import com.didiglobal.booster.kotlinx.ifNotEmpty
 import com.didiglobal.booster.kotlinx.touch
+import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.ArtifactManager.Companion.MERGED_RES
 import com.didiglobal.booster.transform.ArtifactManager.Companion.SYMBOL_LIST
 import com.didiglobal.booster.transform.TransformContext
@@ -36,6 +37,7 @@ internal const val R_REGEX = ".*/R\\\$.*|.*/R\\.*"
 @AutoService(ClassTransformer::class)
 class RInlineTransformer : ClassTransformer {
 
+    private var localOnly = false
     private lateinit var appPackage: String
     private lateinit var appRStyleable: String
     private var nonTransitiveR = true
@@ -51,6 +53,7 @@ class RInlineTransformer : ClassTransformer {
     override val scope: TransformScope = TransformScope.CLASS
 
     override fun onPreTransform(context: TransformContext) {
+        this.localOnly = context is AbstractTransformContext && context.isDynamicFeatureBuild
         this.appPackage = context.originalApplicationId.replace('.', '/')
         this.logger = getReport(context, "report.txt").touch().printWriter()
         this.symbols = SymbolList.from(context.artifacts.get(SYMBOL_LIST).single())
@@ -94,7 +97,8 @@ class RInlineTransformer : ClassTransformer {
     }
 
     override fun transform(context: TransformContext, klass: ClassNode): ClassNode {
-        if (this.symbols.isEmpty()) {
+        // Other splits can reference these fields without seeing this module's symbol table.
+        if (this.symbols.isEmpty() || (localOnly && Pattern.matches(R_REGEX, klass.name))) {
             return klass
         }
         if (this.ignores.any { it.matches(klass.name) }) {
@@ -142,6 +146,8 @@ class RInlineTransformer : ClassTransformer {
                 it.opcode == GETSTATIC
             }.map {
                 it as FieldInsnNode
+            }.filter {
+                !localOnly || (it.owner.startsWith("$appPackage/R$") && !it.owner.endsWith("/$R_STYLEABLE"))
             }.filter {
                 ("I" == it.desc || "[I" == it.desc)
                         && it.owner.substring(it.owner.lastIndexOf('/') + 1).startsWith("R$")

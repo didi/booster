@@ -113,6 +113,8 @@ internal class InstrumentationTransformContext(params: BoosterInstrumentationPar
 
     override val projectDir: File = params.projectDir.get().asFile
 
+    override val isDynamicFeatureBuild: Boolean = params.dynamicFeatureBuild.get()
+
     override val isDebuggable: Boolean = params.debuggable.get()
 
     override val isDataBindingEnabled: Boolean = params.dataBindingEnabled.get()

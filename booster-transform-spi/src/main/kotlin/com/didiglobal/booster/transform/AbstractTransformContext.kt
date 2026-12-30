@@ -35,6 +35,9 @@ abstract class AbstractTransformContext(
 
     override val originalApplicationId = applicationId
 
+    /** True for a dynamic feature or a base application with dynamic features. */
+    open val isDynamicFeatureBuild = false
+
     override val isDebuggable = true
 
     override val isDataBindingEnabled = false
