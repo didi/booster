@@ -38,6 +38,7 @@ class RInlineTransformer : ClassTransformer {
 
     private lateinit var appPackage: String
     private lateinit var appRStyleable: String
+    private var nonTransitiveR = true
     private lateinit var symbols: SymbolList
     private lateinit var ignores: Set<Wildcard>
     private lateinit var logger: PrintWriter
@@ -54,6 +55,7 @@ class RInlineTransformer : ClassTransformer {
         this.logger = getReport(context, "report.txt").touch().printWriter()
         this.symbols = SymbolList.from(context.artifacts.get(SYMBOL_LIST).single())
         this.appRStyleable = "$appPackage/$R_STYLEABLE"
+        this.nonTransitiveR = context.getProperty("android.nonTransitiveRClass", true)
         this.ignores = context.getProperty(PROPERTY_IGNORES, "").trim().split(',')
                 .filter(String::isNotEmpty)
                 .map(Wildcard.Companion::valueOf).toSet()
@@ -97,7 +99,7 @@ class RInlineTransformer : ClassTransformer {
         }
         if (this.ignores.any { it.matches(klass.name) }) {
             logger.println("Ignore `${klass.name}`")
-        } else if (Pattern.matches(R_REGEX, klass.name) && klass.name != appRStyleable) {
+        } else if (Pattern.matches(R_REGEX, klass.name) && klass.name != appRStyleable && !isNonTransitiveStyleable(klass.name)) {
             if (klass.fields.isNotEmpty()) {
                 klass.fields.clear()
                 // The generated static initializer would still write to the removed R fields.
@@ -130,6 +132,10 @@ class RInlineTransformer : ClassTransformer {
         }
     }
 
+    // A library styleable array and its attribute indices belong to the same namespace.
+    // The merged R.txt does not guarantee that the application R class declares them.
+    private fun isNonTransitiveStyleable(owner: String) = nonTransitiveR && owner.endsWith("/$R_STYLEABLE")
+
     private fun ClassNode.replaceSymbolReferenceWithConstant() {
         methods.forEach { method ->
             val insns = method.instructions.iterator().asIterable().filter {
@@ -139,6 +145,7 @@ class RInlineTransformer : ClassTransformer {
             }.filter {
                 ("I" == it.desc || "[I" == it.desc)
                         && it.owner.substring(it.owner.lastIndexOf('/') + 1).startsWith("R$")
+                        && !isNonTransitiveStyleable(it.owner)
                         && !(it.owner.startsWith(COM_ANDROID_INTERNAL_R) || it.owner.startsWith(ANDROID_R))
             }
 

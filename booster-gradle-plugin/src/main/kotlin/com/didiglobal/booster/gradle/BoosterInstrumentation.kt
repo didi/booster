@@ -45,7 +45,7 @@ interface BoosterInstrumentationParameters : InstrumentationParameters {
     val dataBindingEnabled: Property<Boolean>
 
     /**
-     * The project properties prefixed with `booster.`
+     * The project properties prefixed with `booster.` and the Android R class mode
      */
     @get:Input
     val properties: MapProperty<String, String>
