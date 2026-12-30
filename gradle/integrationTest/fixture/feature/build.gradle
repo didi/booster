@@ -1,0 +1,20 @@
+apply plugin: 'com.android.dynamic-feature'
+apply plugin: 'com.didiglobal.booster'
+
+android {
+    namespace 'demo.feature'
+    compileSdk 34
+
+    defaultConfig {
+        minSdk 21
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    implementation project(':app')
+}
