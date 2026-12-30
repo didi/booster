@@ -65,7 +65,7 @@ The following table lists which version of Gradle is required for each version o
 |          8.2          |  8.2+   | 5.0.0+  |
 |          8.1          |  8.0+   | 5.0.0+  |
 |          8.0          |  8.0+   | 5.0.0+  |
-|          7.4          |  7.5+   | 4.16.3+ |
+|          7.4          |  7.5+   | [4.16.3](./RELEASE-NOTES.md#v4163) |
 |          7.3          |  7.4+   | 4.15.0+ |
 |          7.2          | 7.3.3+  | 4.10.0+ |
 |          7.1          |  7.1+   | 4.10.0+ |
@@ -77,6 +77,23 @@ The following table lists which version of Gradle is required for each version o
 |     3.5.0 - 3.5.4     | 5.4.1+  | 1.0.0+  |
 |     3.4.0 - 3.4.3     | 5.1.1+  | 1.0.0+  |
 |     3.3.0 - 3.3.3     | 4.10.1+ | 0.1.0+  |
+
+For AGP 7.4.x, pin the plugin and all Booster modules to `4.16.3` in your buildscript. The 5.x examples below require AGP 8 or later.
+
+> 使用 AGP 7.4.x 时，请将插件和各 Booster 模块的版本统一固定为 `4.16.3`。下文中的 Booster 5.x 示例需要 AGP 8 或更高版本。
+
+```groovy
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.didiglobal.booster:booster-gradle-plugin:4.16.3'
+        classpath 'com.didiglobal.booster:booster-transform-r-inline:4.16.3'
+    }
+}
+```
 
 ## Best Practise | 最佳实践
 
