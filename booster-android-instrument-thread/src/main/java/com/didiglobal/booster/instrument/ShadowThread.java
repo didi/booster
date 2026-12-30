@@ -6,9 +6,9 @@ package com.didiglobal.booster.instrument;
 public class ShadowThread extends Thread {
 
     /**
-     * {@code U+200B}: Zero-Width Space
+     * Match the ASCII marker emitted by ThreadTransformer so a byte-truncated prefix is still valid UTF-8.
      */
-    static final String MARK = "\u200B";
+    static final String MARK = "[B]";
 
     public static Thread newThread(final String prefix) {
         return new Thread(prefix);
