@@ -10,7 +10,7 @@ import static com.didiglobal.booster.instrument.ShadowThread.makeThreadName;
 public class ShadowTimer extends Timer {
 
     public static Timer newTimer(final String name) {
-        return new Timer(name);
+        return new Timer(ShadowThread.normalizePrefix(name));
     }
 
     public static Timer newTimer(final String name, final String prefix) {
@@ -18,7 +18,7 @@ public class ShadowTimer extends Timer {
     }
 
     public static Timer newTimer(final boolean isDaemon, final String name) {
-        return new Timer(name, isDaemon);
+        return new Timer(ShadowThread.normalizePrefix(name), isDaemon);
     }
 
     public static Timer newTimer(final String name, final boolean isDaemon, final String prefix) {
@@ -31,7 +31,7 @@ public class ShadowTimer extends Timer {
      * @param prefix the prefix of new name
      */
     public ShadowTimer(final String prefix) {
-        super(prefix);
+        super(ShadowThread.normalizePrefix(prefix));
     }
 
     /**
@@ -41,7 +41,7 @@ public class ShadowTimer extends Timer {
      * @param prefix   the prefix of new name
      */
     public ShadowTimer(final boolean isDaemon, final String prefix) {
-        super(prefix, isDaemon);
+        super(ShadowThread.normalizePrefix(prefix), isDaemon);
     }
 
     /**

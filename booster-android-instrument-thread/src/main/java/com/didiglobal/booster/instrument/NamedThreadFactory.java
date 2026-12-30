@@ -39,7 +39,7 @@ public class NamedThreadFactory implements ThreadFactory {
 
     public NamedThreadFactory(final ThreadFactory factory, final String name) {
         this.factory = factory;
-        this.name = name;
+        this.name = ShadowThread.normalizePrefix(name);
         this.group = Thread.currentThread().getThreadGroup();
 
     }

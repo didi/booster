@@ -4,6 +4,7 @@ sourceSets {
             srcDirs += []
         }
         kotlin {
+            srcDir rootProject.file('gradle/integrationTest/kotlin')
             srcDirs += ['src/integrationTest/kotlin', 'src/integrationTest/java']
         }
         resources.srcDir file('src/integrationTest/resources')

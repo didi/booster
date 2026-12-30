@@ -4,4 +4,5 @@ targetCompatibility = JavaVersion.VERSION_1_8
 dependencies {
     compileOnly project(':booster-android-api')
     implementation project(':booster-android-instrument')
+    testImplementation 'junit:junit:4.13.2'
 }
