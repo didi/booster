@@ -72,7 +72,11 @@ fun ZipFile.transform(
             val stream = InputStreamSupplier {
                 when (entry.name.substringAfterLast('.', "")) {
                     "class" -> getInputStream(entry).use { src ->
-                        src.transform(transformer).inputStream()
+                        try {
+                            src.transform(transformer).inputStream()
+                        } catch (e: Exception) {
+                            throw IOException("Failed to transform ${this.name}!/${entry.name}", e)
+                        }
                     }
                     else -> getInputStream(entry)
                 }

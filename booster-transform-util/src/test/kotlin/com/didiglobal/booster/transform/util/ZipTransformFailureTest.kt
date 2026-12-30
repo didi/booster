@@ -9,6 +9,7 @@ import java.util.zip.ZipOutputStream
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class ZipTransformFailureTest {
 
@@ -27,6 +28,7 @@ class ZipTransformFailureTest {
                 }
             }
             assertSame(failure, generateSequence<Throwable>(error) { it.cause }.last())
+            assertTrue(error.message.orEmpty().contains("$input!/example/Example.class"), error.message)
         } finally {
             Files.delete(input)
         }
