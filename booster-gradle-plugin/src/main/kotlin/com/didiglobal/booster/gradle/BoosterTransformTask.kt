@@ -3,6 +3,7 @@ package com.didiglobal.booster.gradle
 import com.didiglobal.booster.kotlinx.NCPU
 import com.didiglobal.booster.kotlinx.search
 import com.didiglobal.booster.kotlinx.touch
+import com.didiglobal.booster.transform.ClassEmitter
 import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.ArtifactManager
 import com.didiglobal.booster.transform.Transformer
@@ -103,7 +104,8 @@ abstract class BoosterTransformTask : DefaultTask() {
     @TaskAction
     fun taskAction() {
         val settings = transformProperties.get() + boosterProperties.get()
-        val context = object : AbstractTransformContext(
+        val generated = GeneratedClasses()
+        val context = object : ClassEmitter by generated, AbstractTransformContext(
             applicationId,
             variantName,
             bootClasspath.get().map(RegularFile::getAsFile),
@@ -165,6 +167,7 @@ abstract class BoosterTransformTask : DefaultTask() {
                     it.get()
                 }
                 creator.writeTo(jos)
+                generated.writeTo(jos, entries)
             }
 
             transformers.map {
