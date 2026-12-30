@@ -6,20 +6,34 @@ package com.didiglobal.booster.instrument;
 public class ShadowThread extends Thread {
 
     /**
-     * {@code U+200B}: Zero-Width Space
+     * Match the ASCII marker emitted by ThreadTransformer so a byte-truncated prefix is still valid UTF-8.
      */
-    static final String MARK = "\u200B";
+    static final String MARK = "[B]";
+    private static final String LEGACY_MARK = "\u200B";
+
+    // Prebuilt libraries can still pass prefixes emitted by older Booster versions.
+    static String normalizePrefix(final String prefix) {
+        if (prefix == null || !prefix.startsWith(LEGACY_MARK)) {
+            return prefix;
+        }
+        int start = LEGACY_MARK.length();
+        while (prefix.startsWith(LEGACY_MARK, start)) {
+            start += LEGACY_MARK.length();
+        }
+        final String name = prefix.substring(start);
+        return name.startsWith(MARK) ? name : MARK + name;
+    }
 
     public static Thread newThread(final String prefix) {
-        return new Thread(prefix);
+        return new Thread(normalizePrefix(prefix));
     }
 
     public static Thread newThread(final Runnable target, final String prefix) {
-        return new Thread(target, prefix);
+        return new Thread(target, normalizePrefix(prefix));
     }
 
     public static Thread newThread(final ThreadGroup group, final Runnable target, final String prefix) {
-        return new Thread(group, target, prefix);
+        return new Thread(group, target, normalizePrefix(prefix));
     }
 
     public static Thread newThread(final String name, final String prefix) {
@@ -48,11 +62,16 @@ public class ShadowThread extends Thread {
     }
 
     public static String makeThreadName(final String name) {
-        return name == null ? "" : name.startsWith(MARK) ? name : (MARK + name);
+        final String normalized = normalizePrefix(name);
+        return normalized == null ? "" : normalized.startsWith(MARK) ? normalized : MARK + normalized;
     }
 
     public static String makeThreadName(final String name, final String prefix) {
-        return name == null ? prefix : (name.startsWith(MARK) ? name : (prefix + "#" + name));
+        if (name == null) {
+            return normalizePrefix(prefix);
+        }
+        final String normalized = normalizePrefix(name);
+        return normalized.startsWith(MARK) ? normalized : normalizePrefix(prefix) + "#" + normalized;
     }
 
     /**

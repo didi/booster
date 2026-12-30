@@ -482,8 +482,8 @@ private val ClassNode.defaultClinit: MethodNode
         instructions.add(InsnNode(Opcodes.RETURN))
     }
 
-
-internal const val MARK = "\u200B"
+// Keep this in sync with ShadowThread.MARK. Native thread names can be truncated at a byte boundary.
+internal const val MARK = "[B]"
 
 internal const val BOOSTER_INSTRUMENT = "com/didiglobal/booster/instrument/"
 internal const val SHADOW = "${BOOSTER_INSTRUMENT}Shadow"
