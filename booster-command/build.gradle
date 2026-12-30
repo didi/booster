@@ -5,3 +5,8 @@ dependencies {
     api project(":booster-build")
     api "commons-io:commons-io:2.7"
 }
+
+test {
+    // ProjectBuilder injects Gradle classes into the test class loader on JDK 17.
+    jvmArgs "--add-opens=java.base/java.lang=ALL-UNNAMED"
+}
