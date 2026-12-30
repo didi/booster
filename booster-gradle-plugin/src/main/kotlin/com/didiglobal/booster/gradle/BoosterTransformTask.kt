@@ -205,6 +205,10 @@ abstract class BoosterTransformTask : DefaultTask() {
             if (!entries.contains(entry.name)) {
                 entries.add(entry.name)
                 val zae = entryFactory(entry)
+                // AGP can supply uncompressed jars. Match the compression used for directory inputs.
+                if (!entry.isDirectory) {
+                    zae.method = ZipEntry.DEFLATED
+                }
                 val data = readBytes()
                 val stream = InputStreamSupplier {
                     if (entry.isDirectory) {
