@@ -51,6 +51,7 @@ class ScopedTransformCacheTest {
         assertTrue(second.output.contains("Configuration cache entry reused."), second.output)
         assertEquals(TaskOutcome.SUCCESS, second.task(":transformReleaseClassesWithBooster")?.outcome)
         assertTrue(second.output.contains("Transformed cached release"), second.output)
+        assertTrue(second.output.contains("com.didiglobal.booster.transform.r.inline.RInlineTransformer"), second.output)
     }
 
 }

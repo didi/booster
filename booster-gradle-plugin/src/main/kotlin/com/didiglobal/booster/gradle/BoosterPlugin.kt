@@ -150,7 +150,7 @@ class BoosterPlugin : Plugin<Project> {
                 "transform${variant.name.capitalized()}ClassesWithBooster",
                 BoosterTransformTask::class.java
             ) {
-                it.transformers = loadTransformers(classLoader)
+                it.discoverTransformers(classLoader)
                 it.variantName = variant.name
                 it.debuggable = variant.isDebuggable
                 it.dataBindingEnabled = project.isDataBindingEnabled

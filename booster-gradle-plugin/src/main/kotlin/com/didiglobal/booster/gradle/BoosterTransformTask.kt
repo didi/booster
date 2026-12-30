@@ -46,8 +46,21 @@ abstract class BoosterTransformTask : DefaultTask() {
     @get:Input
     val boosterProperties: Map<String, String> = project.boosterProperties
 
+    // Transformer instances can hold class loaders and JVM management beans. Recreate
+    // discovered services in the execution JVM when configuration has been skipped.
+    @Transient
+    private var discoveredTransformers: Collection<Transformer>? = null
+    private var customTransformers: Collection<Transformer>? = null
+
     @get:Internal
-    abstract var transformers: Collection<Transformer>
+    var transformers: Collection<Transformer>
+        get() = customTransformers ?: discoveredTransformers ?: discoverTransformers(javaClass.classLoader)
+        set(value) {
+            customTransformers = value
+        }
+
+    internal fun discoverTransformers(classLoader: ClassLoader): Collection<Transformer> =
+        loadTransformers(classLoader).also { discoveredTransformers = it }
 
     @get:Input
     var variantName: String = ""
@@ -108,6 +121,7 @@ abstract class BoosterTransformTask : DefaultTask() {
             override fun hasProperty(name: String): Boolean = property(name) != null
             override fun <T> getProperty(name: String, default: T): T = property(name).toProperty(default)
         }
+        val transformers = this.transformers
         val executor = Executors.newFixedThreadPool(NCPU)
         try {
             transformers.map {
