@@ -34,6 +34,28 @@ class ThreadNameTest {
         assertTrue(prefix.all { it in ' '..'~' })
     }
 
+    @Test
+    fun `prebuilt libraries keep their original owner without embedding a legacy marker`() {
+        val legacy = "\u200Bcom.uyumao.l#1"
+        val thread = Thread(legacy)
+        ShadowThread.setThreadName(thread, transformedPrefix("app/Caller"))
+        assertEquals("[B]com.uyumao.l#1", thread.name)
+        assertEquals(thread.name, ShadowThread.makeThreadName(legacy))
+        assertEquals(thread.name, ShadowThread.makeThreadName(thread.name, "other"))
+        val tail = thread.name.toByteArray().takeLast(15).toByteArray()
+        assertTrue(Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(tail)).toString().endsWith("com.uyumao.l#1"))
+    }
+
+    @Test
+    fun `legacy owner prefixes are upgraded before joining worker names`() {
+        val prefix = "\u200Bsdk.Owner"
+        assertEquals("[B]sdk.Owner", ShadowThread.newThread(prefix).name)
+        assertEquals("[B]sdk.Owner#worker", ShadowThread("worker", prefix).name)
+        assertEquals("[B]sdk.Owner#1", NamedThreadFactory(prefix).newThread {}.name)
+        assertEquals("[B]custom", ShadowThread.makeThreadName("[B]custom", prefix))
+        assertEquals("custom#worker", ShadowThread.makeThreadName("worker", "custom"))
+    }
+
     private fun transformedPrefix(owner: String): String {
         val context = object : AbstractTransformContext("app", "debug", emptyList()) {}
         val klass = ClassNode().apply {
