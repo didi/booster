@@ -144,20 +144,7 @@ internal class InstrumentationTransformContext(params: BoosterInstrumentationPar
 
     override fun hasProperty(name: String): Boolean = properties.containsKey(name)
 
-    @Suppress("UNCHECKED_CAST")
-    override fun <T> getProperty(name: String, default: T): T {
-        val value = properties[name] ?: return default
-        return when (default) {
-            is Boolean -> value.toBoolean()
-            is Byte -> value.toByte()
-            is Short -> value.toShort()
-            is Int -> value.toInt()
-            is Float -> value.toFloat()
-            is Long -> value.toLong()
-            is Double -> value.toDouble()
-            else -> value
-        } as T
-    }
+    override fun <T> getProperty(name: String, default: T): T = properties[name].toProperty(default)
 
     fun <R> withClassContext(classContext: ClassContext, action: () -> R): R {
         val previous = currentClassContext.get()
@@ -178,6 +165,21 @@ internal class InstrumentationTransformContext(params: BoosterInstrumentationPar
         bootKlassPool.close()
     }
 
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun <T> String?.toProperty(default: T): T {
+    val value = this ?: return default
+    return when (default) {
+        is Boolean -> value.toBoolean()
+        is Byte -> value.toByte()
+        is Short -> value.toShort()
+        is Int -> value.toInt()
+        is Float -> value.toFloat()
+        is Long -> value.toLong()
+        is Double -> value.toDouble()
+        else -> value
+    } as T
 }
 
 private val logger = Logging.getLogger(InstrumentationTransformContext::class.java)

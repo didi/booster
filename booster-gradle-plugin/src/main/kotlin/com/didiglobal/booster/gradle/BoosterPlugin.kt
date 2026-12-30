@@ -4,6 +4,7 @@ import com.android.build.api.artifact.ScopedArtifact
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.instrumentation.InstrumentationScope
 import com.android.build.api.variant.AndroidComponentsExtension
+import com.android.build.api.variant.ApplicationVariant
 import com.android.build.api.variant.LibraryVariant
 import com.android.build.api.variant.ScopedArtifacts
 import com.android.build.gradle.AppExtension
@@ -17,6 +18,7 @@ import com.didiglobal.booster.transform.CompositeTransformer
 import com.didiglobal.booster.transform.TransformListener
 import com.didiglobal.booster.transform.TransformScope
 import com.didiglobal.booster.transform.Transformer
+import com.didiglobal.booster.transform.artifactManager
 import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
@@ -149,7 +151,14 @@ class BoosterPlugin : Plugin<Project> {
                 BoosterTransformTask::class.java
             ) {
                 it.transformers = loadTransformers(classLoader)
-                it.variant = variant
+                it.variantName = variant.name
+                it.debuggable = variant.isDebuggable
+                it.dataBindingEnabled = project.isDataBindingEnabled
+                it.projectDirectory.set(project.layout.projectDirectory)
+                it.artifactManager = variant.artifactManager
+                if (variant is ApplicationVariant || variant is LibraryVariant) {
+                    it.inputs.files(variant.mergedManifests, variant.symbolList, variant.mergedRes)
+                }
                 it.applicationId = variant.namespace.get()
                 it.bootClasspath = androidComponents.sdkComponents.bootClasspath
             }
@@ -263,7 +272,7 @@ private val Task.isConsumerOfInstrumentedDependencies: Boolean
 
 private const val PROPERTY_PREFIX = "booster."
 
-private val Project.boosterProperties: Map<String, String>
+internal val Project.boosterProperties: Map<String, String>
     get() = properties.filter { (name, value) ->
         name.startsWith(PROPERTY_PREFIX) && value != null
     }.mapValues {
