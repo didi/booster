@@ -1,5 +1,6 @@
 package com.didiglobal.booster.instrument;
 
+import android.os.Build;
 import android.os.Looper;
 import android.util.Log;
 
@@ -7,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import static com.didiglobal.booster.instrument.Constants.TAG;
@@ -22,8 +24,27 @@ public class FinalizerWatchdogDaemonKiller {
 
     private static final long THREAD_SLEEP_TIME = 5000;
 
+    static boolean shouldStopWatchdog(final int sdkInt, final String daemonsClassName) {
+        // Android 9 and later may stop the watchdog again during shutdown.
+        if (sdkInt >= 28) {
+            return false;
+        }
+        try {
+            final Field field = Class.forName(daemonsClassName).getDeclaredField("MAX_FINALIZE_NANOS");
+            field.setAccessible(true);
+            final long timeout = field.getLong(null);
+            return timeout > 0 && timeout <= TimeUnit.SECONDS.toNanos(30);
+        } catch (final Exception | LinkageError failure) {
+            Log.w(TAG, "Keeping FinalizerWatchdogDaemon because MAX_FINALIZE_NANOS is unavailable on API " + sdkInt, failure);
+            return false;
+        }
+    }
+
     @SuppressWarnings("unchecked")
     public static void kill() {
+        if (!shouldStopWatchdog(Build.VERSION.SDK_INT, "java.lang.Daemons")) {
+            return;
+        }
         new Thread(new Runnable() {
             @Override
             public void run() {
