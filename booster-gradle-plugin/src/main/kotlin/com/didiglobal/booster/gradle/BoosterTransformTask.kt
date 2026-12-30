@@ -6,6 +6,8 @@ import com.didiglobal.booster.kotlinx.touch
 import com.didiglobal.booster.transform.ClassEmitter
 import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.ArtifactManager
+import com.didiglobal.booster.transform.CompositeTransformer
+import com.didiglobal.booster.transform.TransformListener
 import com.didiglobal.booster.transform.Transformer
 import com.didiglobal.booster.transform.util.CompositeCollector
 import com.didiglobal.booster.transform.util.collect
@@ -16,6 +18,7 @@ import org.apache.commons.compress.archivers.zip.ParallelScatterZipCreator
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.parallel.InputStreamSupplier
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFile
@@ -24,6 +27,7 @@ import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
+import org.gradle.api.tasks.Classpath
 import org.gradle.api.tasks.CompileClasspath
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -32,6 +36,7 @@ import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
 import java.io.File
 import java.io.IOException
+import java.net.URLClassLoader
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -58,8 +63,51 @@ abstract class BoosterTransformTask : DefaultTask() {
         transformProperties.convention(owner.provider { owner.transformProperties })
     }
 
+    @get:Classpath
+    abstract val transformerClasspath: ConfigurableFileCollection
+
+    @get:Input
+    abstract val transformerProviders: ListProperty<String>
+
+    @Transient
+    private var discoveredTransformers: Collection<Transformer>? = null
+
+    @Transient
+    private var restoredLoader: URLClassLoader? = null
+
+    private var customTransformers: Collection<Transformer>? = null
+
+    /**
+     * Explicit instances may carry constructor state that service discovery cannot reproduce.
+     * They must be configuration-cache compatible. Register a service provider instead for
+     * transformers that hold JVM resources such as management beans or class loaders.
+     */
     @get:Internal
-    abstract var transformers: Collection<Transformer>
+    var transformers: Collection<Transformer>
+        get() = customTransformers ?: discoveredTransformers ?: restoreTransformers()
+        set(value) {
+            customTransformers = value
+        }
+
+    internal fun discoverTransformers(classLoader: ClassLoader) {
+        val services = loadTransformers(classLoader)
+        transformerProviders.set(services.providerNames())
+        discoveredTransformers = services
+    }
+
+    private fun restoreTransformers(): Collection<Transformer> {
+        val urls = transformerClasspath.files.map { it.toURI().toURL() }.toTypedArray()
+        val loader = URLClassLoader(urls, BoosterTransformTask::class.java.classLoader)
+        restoredLoader = loader
+        val services = loadTransformers(loader)
+        val actual = services.providerNames()
+        val expected = transformerProviders.get()
+        check(actual == expected) {
+            "Transformer providers changed for $path after cache restoration. Expected $expected, found $actual"
+        }
+        discoveredTransformers = services
+        return services
+    }
 
     @get:Input
     var variantName: String = ""
@@ -103,6 +151,14 @@ abstract class BoosterTransformTask : DefaultTask() {
 
     @TaskAction
     fun taskAction() {
+        try {
+            transformClasses(transformers)
+        } finally {
+            restoredLoader?.close()
+        }
+    }
+
+    private fun transformClasses(transformers: Collection<Transformer>) {
         val settings = transformProperties.get() + boosterProperties.get()
         val generated = GeneratedClasses()
         val context = object : ClassEmitter by generated, AbstractTransformContext(
@@ -269,3 +325,7 @@ abstract class BoosterTransformTask : DefaultTask() {
     }
 }
 
+private fun Iterable<TransformListener>.providerNames(): List<String> = flatMap { provider ->
+    val delegates = if (provider is CompositeTransformer) provider.delegates.providerNames() else emptyList()
+    listOf(provider.javaClass.name) + delegates
+}

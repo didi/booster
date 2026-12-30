@@ -26,6 +26,7 @@ import org.gradle.api.Task
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.file.FileCollection
+import org.gradle.api.initialization.dsl.ScriptHandler
 import java.util.concurrent.Callable
 
 /**
@@ -150,7 +151,12 @@ class BoosterPlugin : Plugin<Project> {
                 "transform${variant.name.capitalized()}ClassesWithBooster",
                 BoosterTransformTask::class.java
             ) {
-                it.transformers = loadTransformers(classLoader)
+                // A parent project can supply Booster while a child adds its own providers.
+                val scripts = generateSequence(project) { owner -> owner.parent }.toList().asReversed()
+                it.transformerClasspath.from(scripts.map { owner ->
+                    owner.buildscript.configurations.getByName(ScriptHandler.CLASSPATH_CONFIGURATION)
+                })
+                it.discoverTransformers(classLoader)
                 it.variantName = variant.name
                 it.debuggable = variant.isDebuggable
                 it.dataBindingEnabled = project.isDataBindingEnabled

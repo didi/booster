@@ -25,6 +25,7 @@ dependencies {
     integrationTestImplementation project(':booster-transform-spi')
     scopedTransformFixture 'com.android.tools.build:gradle:8.2.0'
     scopedTransformFixture project(':booster-gradle-plugin')
+    scopedTransformFixture project(':booster-transform-r-inline')
 }
 
 integrationTest {
