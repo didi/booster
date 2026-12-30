@@ -7,7 +7,6 @@ import com.didiglobal.booster.kotlinx.touch
 import org.apache.commons.compress.archivers.jar.JarArchiveEntry
 import org.apache.commons.compress.archivers.zip.ParallelScatterZipCreator
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
-import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.parallel.InputStreamSupplier
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -60,12 +59,20 @@ fun ZipFile.transform(
         transformer: (ByteArray) -> ByteArray = { it -> it }
 ) {
     val entries = mutableSetOf<String>()
-    val creator = ParallelScatterZipCreator(ThreadPoolExecutor(NCPU, NCPU, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(), Executors.defaultThreadFactory(), RejectedExecutionHandler { runnable, _ ->
+    val manifest = getEntry(JarFile.MANIFEST_NAME)?.let { entry ->
+        try {
+            getInputStream(entry).use { OutputManifest.read(it, entry.time) }
+        } catch (e: IOException) {
+            throw IOException("Failed to read ${this.name}!/${entry.name}", e)
+        }
+    }
+    val executor = ThreadPoolExecutor(NCPU, NCPU, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(), Executors.defaultThreadFactory(), RejectedExecutionHandler { runnable, _ ->
         runnable.run()
-    }))
+    })
+    val creator = ParallelScatterZipCreator(executor)
 
     entries().asSequence().filterNot {
-        isJarSignatureRelatedFiles(it.name)
+        isJarSignatureRelatedFiles(it.name) || (manifest != null && it.name == JarFile.MANIFEST_NAME)
     }.forEach { entry ->
         if (!entries.contains(entry.name)) {
             val zae = entryFactory(entry)
@@ -95,7 +102,7 @@ fun ZipFile.transform(
         }
     }
 
-    ZipArchiveOutputStream(output).use(creator::writeTo)
+    creator.writeArchive(output, manifest, entryFactory)
 }
 
 fun ZipFile.transform(
