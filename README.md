@@ -237,6 +237,8 @@ About the details, please see [Migrate from Booster 4.x to 5.x](https://booster.
 
 ## Documentation | 文档
 
+- [Compare builds with and without Booster | 对比接入前后的效果](./docs/comparing-builds.md)
+
 About the details, please see [Booster Inside（深入理解 Booster）](https://booster.johnsonlee.io)
 
 ## API Reference
