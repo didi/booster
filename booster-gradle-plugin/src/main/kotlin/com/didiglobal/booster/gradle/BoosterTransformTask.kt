@@ -59,6 +59,7 @@ abstract class BoosterTransformTask : DefaultTask() {
     @get:OutputFile
     abstract val output: RegularFileProperty
 
+    private val consumerRules = ConsumerRules()
     private val entries = Sets.newConcurrentHashSet<String>()
 
     @TaskAction
@@ -122,6 +123,7 @@ abstract class BoosterTransformTask : DefaultTask() {
                 }.forEach {
                     it.get()
                 }
+                writeConsumerRules(creator)
                 creator.writeTo(jos)
             }
 
@@ -157,15 +159,17 @@ abstract class BoosterTransformTask : DefaultTask() {
         when {
             isDirectory -> {
                 this.toURI().let { base ->
+                    val rules = mutableListOf<ConsumerRule>()
                     this.search {
-                        it.extension.lowercase() == "class" || it.extension == "pro"
-                    }.parallelStream().forEach {
+                        it.extension.lowercase() == "class" || base.relativize(it.toURI()).path.isConsumerRule()
+                    }.forEach {
                         val name = base.relativize(it.toURI()).path
                         when {
-                            name.isConsumerRule() -> addConsumerRule(creator, name, it.readBytes())
+                            name.isConsumerRule() -> rules.add(ConsumerRule(name, it.readBytes()))
                             it.extension.lowercase() == "class" -> it.transform(creator, name, transformer)
                         }
                     }
+                    consumerRules.add(rules)
                 }
             }
 
@@ -203,10 +207,11 @@ abstract class BoosterTransformTask : DefaultTask() {
         entryFactory: (ZipEntry) -> ZipArchiveEntry = ::ZipArchiveEntry,
         transformer: (ByteArray) -> ByteArray
     ) {
+        val rules = mutableListOf<ConsumerRule>()
         while (true) {
             val next = nextEntry ?: break
-            if (next.name.isConsumerRule()) {
-                addConsumerRule(creator, next.name, readBytes())
+            if (!next.isDirectory && next.name.isConsumerRule()) {
+                rules.add(ConsumerRule(next.name, readBytes()))
                 continue
             }
             val entry = next.takeIf(::isValidate) ?: continue
@@ -224,20 +229,10 @@ abstract class BoosterTransformTask : DefaultTask() {
                 creator.addArchiveEntry(zae, stream)
             }
         }
+        consumerRules.add(rules)
     }
 
-    private fun String.isConsumerRule() = startsWith("META-INF/proguard/") && endsWith(".pro")
-
-    private fun addConsumerRule(creator: ParallelScatterZipCreator, name: String, bytes: ByteArray) {
-        // Different libraries can ship rules under the same path. R8 must see all of them.
-        var path = name
-        var index = 0
-        while (!entries.add(path)) {
-            path = "${name.removeSuffix(".pro")}-${++index}.pro"
-        }
-        val entry = JarArchiveEntry(path).apply { method = ZipEntry.DEFLATED }
-        creator.addArchiveEntry(entry, InputStreamSupplier { bytes.inputStream() })
-    }
+    internal fun writeConsumerRules(creator: ParallelScatterZipCreator) = consumerRules.writeTo(creator)
 
     private fun isValidate(entry: ZipEntry): Boolean {
         return (entry.isDirectory || entry.name.endsWith(".class")) && !entry.name.startsWith("META-INF/")
