@@ -23,6 +23,7 @@ dependencies {
     testImplementation 'io.bootstage.testkit:testkit-gradle-plugin:2.1.0'
     testImplementation project(':booster-build')
     testImplementation project(':booster-android-gradle-api')
+    integrationTestImplementation 'org.smali:dexlib2:2.5.2'
     integrationTestImplementation project(':booster-transform-spi')
     dynamicFeatureFixture project(':booster-transform-r-inline')
     scopedTransformFixture 'com.android.tools.build:gradle:8.2.0'
