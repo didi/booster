@@ -5,11 +5,11 @@
 
 ## Overview | 概览
 
-Booster is an easy-to-use, lightweight, powerful and extensible quality optimization toolkit designed specially for mobile applications. The primary goal is to solve quality problems with the increase of APP complexity, such as performance, stability, and package size, etc.
+[Booster takes its name](https://github.com/didi/booster/issues/7) from its original goal of boosting application performance at runtime. It is an extensible toolkit for mobile apps. The primary goal is to solve quality problems with the increase of APP complexity, such as performance, stability, and package size, etc.
 
 Booster provides a collection of modules for performance detection, multithreading optimization, resources index inline, redundant resources reduction, resources compression, system bug fixing, etc. Using booster, the stability of application can be increased by 15% ~ 25%, and the package size can be reduced by 1MB ~ 10MB.
 
->  Booster 是一款专门为移动应用设计的易用、轻量级且可扩展的质量优化框架，其目标主要是为了解决随着 APP 复杂度的提升而带来的性能、稳定性、包体积等一系列质量问题。
+> Booster 的名字源于项目的初衷，即提升应用的运行时性能。Booster 是一款面向移动应用的可扩展质量优化框架，其目标主要是为了解决随着 APP 复杂度的提升而带来的性能、稳定性、包体积等一系列质量问题。
 >
 > Booster 提供了性能检测、多线程优化、资源索引内联、资源去冗余、资源压缩、系统 Bug 修复等一系列功能模块，可以使得稳定性能够提升 15% ~ 25%，包体积可以减小 1MB ~ 10MB。
 
