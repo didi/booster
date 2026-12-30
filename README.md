@@ -41,6 +41,16 @@ Booster provides a collection of modules for performance detection, multithreadi
 
 - Other things you can imagine | 其它你能想像得到的
 
+### React Native on Android | 在 React Native 中使用 Booster
+
+Apply Booster in the Android application module (usually `android/app`) after `com.android.application`. The [thread transformer](./booster-transform-thread) can act on Java or Kotlin code in Android native modules. Check its report for the class and method you want to optimize.
+
+Booster's Android bytecode transformers do not process the JavaScript bundle, Hermes bytecode, C++ libraries or the iOS app. If a slow interaction spends most of its time on the JavaScript thread, profile the JavaScript work before choosing an Android transformer.
+
+> 在 Android 应用模块（通常为 `android/app`）中，先应用 `com.android.application`，再应用 Booster。[线程优化模块](./booster-transform-thread) 可以处理 Android 原生模块中的 Java 或 Kotlin 代码。请在报告中核对目标类和方法。
+>
+> Booster 的 Android 字节码转换器不处理 JavaScript 包、Hermes 字节码、C++ 动态库或 iOS 应用。如果耗时主要集中在 JavaScript 线程，请先分析该线程的工作负载。
+
 ## Prerequisite | 先决条件
 
 - JDK (minimum version required is `JDK 1.8`, `JDK 11` is recommended)
