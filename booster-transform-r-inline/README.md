@@ -10,13 +10,13 @@ The following table shows the properties that transformer supports:
 | -------------------------------- | ------------------------------------------------------------ | ---------------------------------- |
 | `booster.transform.r.inline.ignores` | comma separated wildcard patterns to ignore                  | android/\*,androidx/\*             |
 
-The properties can be passthrough the command line as following:
+Quote the wildcard patterns on the command line so shells such as zsh pass them to Gradle without expanding them.
 
 ```bash
-./gradlew assembleDebug -Pbooster.transform.r.inline.ignores=android/*,androidx/*
+./gradlew assembleDebug -Pbooster.transform.r.inline.ignores='android/*,androidx/*'
 ```
 
-or configured in the `gradle.properties`:
+In `gradle.properties`, leave the value unquoted.
 
 ```properties
 booster.transform.r.inline.ignores=android/*,androidx/*
