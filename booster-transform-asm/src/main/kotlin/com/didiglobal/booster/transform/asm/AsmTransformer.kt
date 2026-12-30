@@ -4,6 +4,7 @@ import com.didiglobal.booster.annotations.Priority
 import com.didiglobal.booster.kotlinx.touch
 import com.didiglobal.booster.transform.CompositeTransformer
 import com.didiglobal.booster.transform.TransformContext
+import com.didiglobal.booster.transform.TransformException
 import com.didiglobal.booster.transform.TransformListener
 import com.didiglobal.booster.transform.TransformScope
 import com.didiglobal.booster.transform.Transformer
@@ -12,6 +13,9 @@ import com.google.auto.service.AutoService
 import org.objectweb.asm.ClassReader
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.tree.ClassNode
+import org.objectweb.asm.tree.analysis.Analyzer
+import org.objectweb.asm.tree.analysis.AnalyzerException
+import org.objectweb.asm.tree.analysis.BasicVerifier
 import java.io.File
 import java.io.InputStream
 import java.lang.management.ManagementFactory
@@ -86,7 +90,11 @@ class AsmTransformer : CompositeTransformer {
                     }
                 }
             }.accept(writer)
-        }.toByteArray()
+        }.toByteArray().also {
+            if (context.getProperty("booster.transform.verify", false)) {
+                it.verifyMethods()
+            }
+        }
     }
 
     override fun onPostTransform(context: TransformContext) {
@@ -114,6 +122,19 @@ class AsmTransformer : CompositeTransformer {
         return result
     }
 
+}
+
+// Analyze the emitted bytes, including the max stack and locals computed by ClassWriter.
+// BasicVerifier checks stack operations without loading application or Android classes.
+private fun ByteArray.verifyMethods() {
+    val klass = asClassNode()
+    klass.methods.forEach { method ->
+        try {
+            Analyzer(BasicVerifier()).analyze(klass.name, method)
+        } catch (e: AnalyzerException) {
+            throw TransformException("Invalid bytecode in ${klass.name}.${method.name}${method.desc}: ${e.message}", e)
+        }
+    }
 }
 
 fun JarFile.transform(name: String, consumer: (ClassNode) -> Unit) = getJarEntry(name)?.let { entry ->
