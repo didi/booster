@@ -8,6 +8,7 @@ import com.didiglobal.booster.gradle.AGP
 import com.didiglobal.booster.gradle.assembleTaskProvider
 import com.didiglobal.booster.gradle.getAndroidComponents
 import com.didiglobal.booster.gradle.project
+import com.didiglobal.booster.gradle.writeTestKitClasspath
 import com.didiglobal.booster.kotlinx.search
 import io.bootstage.testkit.gradle.Case
 import io.bootstage.testkit.gradle.TestCase
@@ -52,6 +53,7 @@ abstract class V87IntegrationTest(private val isLib: Boolean) {
     @Before
     fun setup() {
         projectDir.copyFromResource("${if (isLib) "lib" else "app"}.gradle", "build.gradle")
+        projectDir.writeTestKitClasspath(javaClass)
         projectDir.copyFromResource("buildSrc")
         projectDir.copyFromResource("src")
         projectDir.newFile("gradle.properties").writeText("org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g")

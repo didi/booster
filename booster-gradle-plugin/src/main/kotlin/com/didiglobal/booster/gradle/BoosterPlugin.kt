@@ -280,7 +280,7 @@ private const val PROPERTY_PREFIX = "booster."
 
 internal val Project.boosterProperties: Map<String, String>
     get() = properties.filter { (name, value) ->
-        name.startsWith(PROPERTY_PREFIX) && value != null
+        (name.startsWith(PROPERTY_PREFIX) || name == "android.nonTransitiveRClass") && value != null
     }.mapValues {
         it.value.toString()
     }
