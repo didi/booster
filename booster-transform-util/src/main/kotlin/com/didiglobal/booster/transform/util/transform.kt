@@ -110,18 +110,15 @@ fun ZipInputStream.transform(
     val entries = mutableSetOf<String>()
 
     while (true) {
-        val entry = nextEntry?.takeUnless {
-            isJarSignatureRelatedFiles(it.name)
-        } ?: break
-        if (!entries.contains(entry.name)) {
-            val zae = entryFactory(entry)
-            val data = readBytes()
-            val stream = InputStreamSupplier {
-                transformer(data).inputStream()
-            }
-            creator.addArchiveEntry(zae, stream)
-            entries.add(entry.name)
+        val entry = nextEntry ?: break
+        if (isJarSignatureRelatedFiles(entry.name) || !entries.add(entry.name)) {
+            continue
         }
+        val data = readBytes()
+        val stream = InputStreamSupplier {
+            if (entry.name.endsWith(".class")) transformer(data).inputStream() else data.inputStream()
+        }
+        creator.addArchiveEntry(entryFactory(entry), stream)
     }
 
     ZipArchiveOutputStream(output).use(creator::writeTo)
