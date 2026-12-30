@@ -143,6 +143,36 @@ jobs:
           name: booster-android-gradle-v8_2
           path: booster-android-gradle-v8_2/build/reports/tests/integrationTest
 
+  integration-test-agp:
+    name: AGP ${{ matrix.agp }} Integration Test
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        agp: ['8.3', '8.4', '8.5', '8.6', '8.7', '8.8', '8.9', '8.10', '8.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'adopt'
+          java-version: '17'
+          cache: 'gradle'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ github.run_number }}
+      - id: module
+        shell: bash
+        run: echo "name=booster-android-gradle-v$(echo '${{ matrix.agp }}' | tr . _)" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: ./gradlew ${{ steps.module.outputs.name }}:integrationTest -S --no-daemon -Pversion=${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ${{ steps.module.outputs.name }}
+          path: ${{ steps.module.outputs.name }}/build/reports/tests/integrationTest
+
   integration-test-agp-v9_0:
     name: AGP 9.0 Integration Test
     needs: build
