@@ -8,6 +8,7 @@ import com.android.build.gradle.internal.publishing.AndroidArtifacts
 import com.android.build.gradle.internal.services.getBuildService
 import com.android.sdklib.BuildToolInfo
 import org.apache.groovy.lang.annotation.Incubating
+import org.gradle.api.Action
 import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.UnknownTaskException
@@ -16,6 +17,7 @@ import org.gradle.api.artifacts.result.ResolvedArtifactResult
 import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileSystemLocation
 import org.gradle.api.provider.Provider
+import org.gradle.api.tasks.TaskDependency
 import org.gradle.api.tasks.TaskProvider
 import java.io.File
 
@@ -57,7 +59,26 @@ val Variant.mergeAssetsTaskProvider: TaskProvider<out Task>
     get() = AGP.run { mergeAssetsTaskProvider }
 
 val Variant.mergeResourcesTaskProvider: TaskProvider<out Task>
-    get() = AGP.run { mergeResourcesTaskProvider }
+    get() {
+        val tasks = project.tasks
+        val name = getTaskName("merge", "Resources")
+        return try {
+            tasks.named(name)
+        } catch (_: UnknownTaskException) {
+            // onVariants can run before AGP registers merge<Variant>Resources.
+            // Keep the lookup lazy for dependsOn and configure without realizing other tasks.
+            val provider = project.provider { AGP.run { mergeResourcesTaskProvider }.get() }
+            object : TaskProvider<Task>, TaskDependency, Provider<Task> by provider {
+                override fun getName() = name
+
+                override fun getDependencies(task: Task?) = setOf(provider.get())
+
+                override fun configure(action: Action<in Task>) {
+                    tasks.configureEach { if (it.name == name) action.execute(it) }
+                }
+            }
+        }
+    }
 
 val Variant.mergeNativeLibsTaskProvider: TaskProvider<out Task>
     get() = AGP.run { mergeNativeLibsTaskProvider }

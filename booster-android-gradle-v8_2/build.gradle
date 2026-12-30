@@ -27,3 +27,19 @@ jar {
 gradlePlugin {
     testSourceSets sourceSets.functionalTest, sourceSets.integrationTest
 }
+
+configurations {
+    mergeResourcesFixture
+}
+
+dependencies {
+    mergeResourcesFixture 'com.android.tools.build:gradle:8.2.0'
+    mergeResourcesFixture project(':booster-android-gradle-api')
+}
+
+integrationTest {
+    inputs.files(configurations.mergeResourcesFixture)
+    doFirst {
+        systemProperty 'merge.resources.classpath', configurations.mergeResourcesFixture.asPath
+    }
+}
