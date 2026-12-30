@@ -142,6 +142,11 @@ fun ZipFile.transform(
     transform(it, entryFactory, transformer)
 }
 
+/**
+ * Transforms only `.class` entries. Resources, including service descriptors, are
+ * copied without invoking [transformer]. Signature files do not belong to the new
+ * archive. Existing class digest attributes are recalculated for the output bytes.
+ */
 fun ZipInputStream.transform(
         output: OutputStream,
         entryFactory: (ZipEntry) -> ZipArchiveEntry = ::ZipArchiveEntry,
@@ -149,25 +154,28 @@ fun ZipInputStream.transform(
 ) {
     val creator = ParallelScatterZipCreator()
     val entries = mutableSetOf<String>()
+    var manifest: OutputManifest? = null
 
     while (true) {
-        val entry = nextEntry?.takeUnless {
-            isJarSignatureRelatedFiles(it.name)
-        } ?: break
-        if (!entries.contains(entry.name)) {
-            val zae = entryFactory(entry)
-            val data = readBytes()
-            val stream = InputStreamSupplier {
-                transformer(data).inputStream()
-            }
-            creator.addArchiveEntry(zae, stream)
-            entries.add(entry.name)
+        val entry = nextEntry ?: break
+        if (isJarSignatureRelatedFiles(entry.name) || !entries.add(entry.name)) {
+            continue
         }
+        val data = readBytes()
+        if (entry.name == JarFile.MANIFEST_NAME) {
+            manifest = OutputManifest.read(data.inputStream(), entry.time)
+            if (manifest != null) continue
+        }
+        val stream = InputStreamSupplier {
+            if (entry.name.endsWith(".class")) transformer(data).inputStream() else data.inputStream()
+        }
+        creator.addArchiveEntry(entryFactory(entry), stream)
     }
 
-    ZipArchiveOutputStream(output).use(creator::writeTo)
+    creator.writeArchive(output, manifest, entryFactory)
 }
 
+/** Like the stream overload, calls [transformer] only for class entries. */
 fun ZipInputStream.transform(
         output: File,
         entryFactory: (ZipEntry) -> ZipArchiveEntry = ::ZipArchiveEntry,
