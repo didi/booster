@@ -18,17 +18,14 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-import static java.lang.Math.max;
 import static java.lang.Math.min;
 
 public class ShadowExecutors {
 
     /**
-     * The minimum pool size, {@link ScheduledThreadPoolExecutor} with core pool size 0 cause high processor load.
-     * This is a bug of JDK that has been fixed in Java 9
+     * Older runtimes can repeatedly create workers for a delayed task when the core size is zero.
      *
-     * @see <a href="https://bugs.openjdk.java.net/browse/JDK-8129861">JDK-8129861</a>
-     * @see <a href="https://bugs.openjdk.java.net/browse/JDK-8022642>JDK-8022642/a>
+     * @see <a href="https://bugs.openjdk.org/browse/JDK-8022642">JDK-8022642</a>
      */
     private static final int MIN_POOL_SIZE = 1;
 
@@ -152,15 +149,20 @@ public class ShadowExecutors {
 
     // <editor-fold desc="* optimized scheduled thread pool">
 
+    static int scheduledCorePoolSize(final int requested) {
+        // Leave negative sizes for ScheduledThreadPoolExecutor to reject.
+        return requested == 0 ? MIN_POOL_SIZE : requested;
+    }
+
     public static ScheduledExecutorService newOptimizedScheduledThreadPool(final int corePoolSize, final String name) {
-        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(min(max(1, corePoolSize), MAX_POOL_SIZE), new NamedThreadFactory(name));
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(min(scheduledCorePoolSize(corePoolSize), MAX_POOL_SIZE), new NamedThreadFactory(name));
         executor.setKeepAliveTime(DEFAULT_KEEP_ALIVE, TimeUnit.MILLISECONDS);
         executor.allowCoreThreadTimeOut(true);
         return executor;
     }
 
     public static ScheduledExecutorService newOptimizedScheduledThreadPool(final int corePoolSize, final ThreadFactory factory, final String name) {
-        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(min(max(1, corePoolSize), MAX_POOL_SIZE), new NamedThreadFactory(factory, name));
+        final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(min(scheduledCorePoolSize(corePoolSize), MAX_POOL_SIZE), new NamedThreadFactory(factory, name));
         executor.setKeepAliveTime(DEFAULT_KEEP_ALIVE, TimeUnit.MILLISECONDS);
         executor.allowCoreThreadTimeOut(true);
         return executor;

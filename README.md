@@ -5,11 +5,11 @@
 
 ## Overview | 概览
 
-Booster is an easy-to-use, lightweight, powerful and extensible quality optimization toolkit designed specially for mobile applications. The primary goal is to solve quality problems with the increase of APP complexity, such as performance, stability, and package size, etc.
+[Booster takes its name](https://github.com/didi/booster/issues/7) from its original goal of boosting application performance at runtime. It is an extensible toolkit for mobile apps. The primary goal is to solve quality problems with the increase of APP complexity, such as performance, stability, and package size, etc.
 
 Booster provides a collection of modules for performance detection, multithreading optimization, resources index inline, redundant resources reduction, resources compression, system bug fixing, etc. Using booster, the stability of application can be increased by 15% ~ 25%, and the package size can be reduced by 1MB ~ 10MB.
 
->  Booster 是一款专门为移动应用设计的易用、轻量级且可扩展的质量优化框架，其目标主要是为了解决随着 APP 复杂度的提升而带来的性能、稳定性、包体积等一系列质量问题。
+> Booster 的名字源于项目的初衷，即提升应用的运行时性能。Booster 是一款面向移动应用的可扩展质量优化框架，其目标主要是为了解决随着 APP 复杂度的提升而带来的性能、稳定性、包体积等一系列质量问题。
 >
 > Booster 提供了性能检测、多线程优化、资源索引内联、资源去冗余、资源压缩、系统 Bug 修复等一系列功能模块，可以使得稳定性能够提升 15% ~ 25%，包体积可以减小 1MB ~ 10MB。
 
@@ -41,6 +41,16 @@ Booster provides a collection of modules for performance detection, multithreadi
 
 - Other things you can imagine | 其它你能想像得到的
 
+### React Native on Android | 在 React Native 中使用 Booster
+
+Apply Booster in the Android application module (usually `android/app`) after `com.android.application`. The [thread transformer](./booster-transform-thread) can act on Java or Kotlin code in Android native modules. Check its report for the class and method you want to optimize.
+
+Booster's Android bytecode transformers do not process the JavaScript bundle, Hermes bytecode, C++ libraries or the iOS app. If a slow interaction spends most of its time on the JavaScript thread, profile the JavaScript work before choosing an Android transformer.
+
+> 在 Android 应用模块（通常为 `android/app`）中，先应用 `com.android.application`，再应用 Booster。[线程优化模块](./booster-transform-thread) 可以处理 Android 原生模块中的 Java 或 Kotlin 代码。请在报告中核对目标类和方法。
+>
+> Booster 的 Android 字节码转换器不处理 JavaScript 包、Hermes 字节码、C++ 动态库或 iOS 应用。如果耗时主要集中在 JavaScript 线程，请先分析该线程的工作负载。
+
 ## Prerequisite | 先决条件
 
 - JDK (minimum version required is `JDK 1.8`, `JDK 11` is recommended)
@@ -65,7 +75,7 @@ The following table lists which version of Gradle is required for each version o
 |          8.2          |  8.2+   | 5.0.0+  |
 |          8.1          |  8.0+   | 5.0.0+  |
 |          8.0          |  8.0+   | 5.0.0+  |
-|          7.4          |  7.5+   | 4.16.3+ |
+|          7.4          |  7.5+   | [4.16.3](./RELEASE-NOTES.md#v4163) |
 |          7.3          |  7.4+   | 4.15.0+ |
 |          7.2          | 7.3.3+  | 4.10.0+ |
 |          7.1          |  7.1+   | 4.10.0+ |
@@ -77,6 +87,23 @@ The following table lists which version of Gradle is required for each version o
 |     3.5.0 - 3.5.4     | 5.4.1+  | 1.0.0+  |
 |     3.4.0 - 3.4.3     | 5.1.1+  | 1.0.0+  |
 |     3.3.0 - 3.3.3     | 4.10.1+ | 0.1.0+  |
+
+For AGP 7.4.x, pin the plugin and all Booster modules to `4.16.3` in your buildscript. The 5.x examples below require AGP 8 or later.
+
+> 使用 AGP 7.4.x 时，请将插件和各 Booster 模块的版本统一固定为 `4.16.3`。下文中的 Booster 5.x 示例需要 AGP 8 或更高版本。
+
+```groovy
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.didiglobal.booster:booster-gradle-plugin:4.16.3'
+        classpath 'com.didiglobal.booster:booster-transform-r-inline:4.16.3'
+    }
+}
+```
 
 ## Best Practise | 最佳实践
 
@@ -115,17 +142,24 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.didiglobal.booster' // ③
 ```
 
-Then using the following command in terminal to check if Booster enabled
+### Check a transformation report | 查看转换报告
 
-> 然后在终端用如下命令来确认 Booster 是否启用：
+With `booster-transform-r-inline` on the buildscript classpath, run the debug build for the module that applies Booster. Replace `:app` and `debug` with your module and variant as needed.
 
-```bash
-./gradlew assembleDebug --dry-run
+> 在 buildscript 中引入 `booster-transform-r-inline`，然后构建应用了 Booster 的模块。请根据项目替换模块名和构建变体。
+
+```sh
+./gradlew :app:assembleDebug --rerun-tasks
+cat app/build/reports/booster-transform-r-inline/debug/report.txt
 ```
 
-If *transformDebugClassesWithAsm* can be found in the output, it means *Booster* is enabled. Congratulations! 🎉🎉🎉
+Look for a resource field and its inlined integer value. Reports belong to individual transformers. Check the module's build directory and the transformer's output when the build finishes. A dry run only lists tasks. An up-to-date or cached task can also skip report generation.
 
-> 如果在命令行输出中能搜到 *transformDebugClassesWithAsm* 说明 *Booster* 已经启用了，那么恭喜你！ 🎉🎉🎉
+> 报告会列出被内联的资源字段和对应的整数值。报告由各转换器写入，请在构建结束后查看对应模块的构建目录。`--dry-run` 只列出任务。任务已是最新状态或命中构建缓存时，也可能跳过报告生成。
+
+Booster 5.3+ logs the selected transform mode. Look for `transformDebugClassesWithAsm` in instrumentation mode or `transformDebugClassesWithBooster` in scoped-artifacts mode. Other plugins can also register ASM visitors, so check the report for evidence that R inlining ran.
+
+> Booster 5.3 及以上版本会打印转换模式。两种模式对应的任务分别为 `transformDebugClassesWithAsm` 和 `transformDebugClassesWithBooster`。其他插件也可能注册 ASM 访问器，请通过报告确认资源内联是否执行。
 
 Please note that *Booster* only registers the class transformation when at least one `booster-transform-*` module (or a custom `Transformer`) is on the buildscript classpath, otherwise nothing is registered and the build is not affected at all.
 
@@ -202,6 +236,8 @@ About the details, please see [Migrate from Booster 4.x to 5.x](https://booster.
 - [transformer-with-javassist](https://github.com/boostersamples/transformer-with-javassist)
 
 ## Documentation | 文档
+
+- [Compare builds with and without Booster | 对比接入前后的效果](./docs/comparing-builds.md)
 
 About the details, please see [Booster Inside（深入理解 Booster）](https://booster.johnsonlee.io)
 

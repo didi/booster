@@ -5,6 +5,8 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 
+import static com.didiglobal.booster.instrument.ShadowExecutors.scheduledCorePoolSize;
+
 /**
  * @author johnsonlee
  */
@@ -39,7 +41,8 @@ public class ShadowScheduledThreadPoolExecutor extends ScheduledThreadPoolExecut
             final String prefix,
             final boolean optimize
     ) {
-        super(corePoolSize, new NamedThreadFactory(prefix));
+        super(optimize ? scheduledCorePoolSize(corePoolSize) : corePoolSize,
+                new NamedThreadFactory(prefix));
         if (optimize) {
             if(getKeepAliveTime(TimeUnit.NANOSECONDS) <= 0L) {
                 setKeepAliveTime(10L, TimeUnit.MILLISECONDS);
@@ -81,7 +84,8 @@ public class ShadowScheduledThreadPoolExecutor extends ScheduledThreadPoolExecut
             final String prefix,
             final boolean optimize
     ) {
-        super(corePoolSize, new NamedThreadFactory(threadFactory, prefix));
+        super(optimize ? scheduledCorePoolSize(corePoolSize) : corePoolSize,
+                new NamedThreadFactory(threadFactory, prefix));
         if (optimize) {
             if(getKeepAliveTime(TimeUnit.NANOSECONDS) <= 0L) {
                 setKeepAliveTime(10L, TimeUnit.MILLISECONDS);
@@ -123,7 +127,8 @@ public class ShadowScheduledThreadPoolExecutor extends ScheduledThreadPoolExecut
             final String prefix,
             final boolean optimize
     ) {
-        super(corePoolSize, new NamedThreadFactory(prefix), handler);
+        super(optimize ? scheduledCorePoolSize(corePoolSize) : corePoolSize,
+                new NamedThreadFactory(prefix), handler);
         if (optimize) {
             if(getKeepAliveTime(TimeUnit.NANOSECONDS) <= 0L) {
                 setKeepAliveTime(10L, TimeUnit.MILLISECONDS);
@@ -169,7 +174,8 @@ public class ShadowScheduledThreadPoolExecutor extends ScheduledThreadPoolExecut
             final String prefix,
             final boolean optimize
     ) {
-        super(corePoolSize, new NamedThreadFactory(threadFactory, prefix), handler);
+        super(optimize ? scheduledCorePoolSize(corePoolSize) : corePoolSize,
+                new NamedThreadFactory(threadFactory, prefix), handler);
         if (optimize) {
             if(getKeepAliveTime(TimeUnit.NANOSECONDS) <= 0L) {
                 setKeepAliveTime(10L, TimeUnit.MILLISECONDS);
