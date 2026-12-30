@@ -158,9 +158,13 @@ abstract class BoosterTransformTask : DefaultTask() {
             isDirectory -> {
                 this.toURI().let { base ->
                     this.search {
-                        it.extension.lowercase() == "class"
+                        it.extension.lowercase() == "class" || it.extension == "pro"
                     }.parallelStream().forEach {
-                        it.transform(creator, base.relativize(it.toURI()).path, transformer)
+                        val name = base.relativize(it.toURI()).path
+                        when {
+                            name.isConsumerRule() -> addConsumerRule(creator, name, it.readBytes())
+                            it.extension.lowercase() == "class" -> it.transform(creator, name, transformer)
+                        }
                     }
                 }
             }
@@ -201,6 +205,10 @@ abstract class BoosterTransformTask : DefaultTask() {
     ) {
         while (true) {
             val next = nextEntry ?: break
+            if (next.name.isConsumerRule()) {
+                addConsumerRule(creator, next.name, readBytes())
+                continue
+            }
             val entry = next.takeIf(::isValidate) ?: continue
             if (!entries.contains(entry.name)) {
                 entries.add(entry.name)
@@ -218,6 +226,18 @@ abstract class BoosterTransformTask : DefaultTask() {
         }
     }
 
+    private fun String.isConsumerRule() = startsWith("META-INF/proguard/") && endsWith(".pro")
+
+    private fun addConsumerRule(creator: ParallelScatterZipCreator, name: String, bytes: ByteArray) {
+        // Different libraries can ship rules under the same path. R8 must see all of them.
+        var path = name
+        var index = 0
+        while (!entries.add(path)) {
+            path = "${name.removeSuffix(".pro")}-${++index}.pro"
+        }
+        val entry = JarArchiveEntry(path).apply { method = ZipEntry.DEFLATED }
+        creator.addArchiveEntry(entry, InputStreamSupplier { bytes.inputStream() })
+    }
 
     private fun isValidate(entry: ZipEntry): Boolean {
         return (entry.isDirectory || entry.name.endsWith(".class")) && !entry.name.startsWith("META-INF/")
