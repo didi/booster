@@ -7,6 +7,7 @@ import com.android.build.api.artifact.impl.ArtifactsImpl
 import com.android.build.api.component.analytics.AnalyticsEnabledVariant
 import com.android.build.api.variant.AndroidVersion
 import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.DynamicFeatureVariant
 import com.android.build.api.variant.LibraryVariant
 import com.android.build.api.variant.Variant
 import com.android.build.api.variant.impl.TaskProviderBasedDirectoryEntryImpl
@@ -272,7 +273,7 @@ internal object V87 : AGPInterface {
 
     override val Variant.mergedAssets: FileCollection
         get() = when (this) {
-            is ApplicationVariant -> getFinalArtifactFiles(InternalArtifactType.COMPRESSED_ASSETS)
+            is ApplicationVariant, is DynamicFeatureVariant -> getFinalArtifactFiles(InternalArtifactType.COMPRESSED_ASSETS)
             is LibraryVariant -> getFinalArtifactFiles(InternalArtifactType.LIBRARY_ASSETS)
             else -> TODO("Unsupported variant type: $name@${javaClass.name}")
         }
@@ -298,7 +299,7 @@ internal object V87 : AGPInterface {
 
     override val Variant.symbolList: FileCollection
         get() = when (this) {
-            is ApplicationVariant -> getFinalArtifactFiles(SingleArtifact.RUNTIME_SYMBOL_LIST)
+            is ApplicationVariant, is DynamicFeatureVariant -> getFinalArtifactFiles(SingleArtifact.RUNTIME_SYMBOL_LIST)
             is LibraryVariant -> getFinalArtifactFiles(InternalArtifactType.COMPILE_SYMBOL_LIST)
             else -> TODO("Unsupported variant type: $name@${javaClass.name}")
         }

@@ -65,6 +65,9 @@ abstract class BoosterTransformTask : DefaultTask() {
     var variantName: String = ""
 
     @get:Input
+    var dynamicFeatureBuild: Boolean = false
+
+    @get:Input
     var debuggable: Boolean = false
 
     @get:Input
@@ -114,6 +117,7 @@ abstract class BoosterTransformTask : DefaultTask() {
         ) {
             override val projectDir = projectDirectory.get().asFile
             override val artifacts = artifactManager
+            override val isDynamicFeatureBuild: Boolean = dynamicFeatureBuild
             override val isDebuggable: Boolean = debuggable
             override val isDataBindingEnabled: Boolean = dataBindingEnabled
 

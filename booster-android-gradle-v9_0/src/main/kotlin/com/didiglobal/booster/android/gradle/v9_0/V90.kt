@@ -9,6 +9,7 @@ import com.android.build.api.component.impl.ComponentImpl
 import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.variant.AndroidVersion
 import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.DynamicFeatureVariant
 import com.android.build.api.variant.GeneratesApk
 import com.android.build.api.variant.LibraryVariant
 import com.android.build.api.variant.Variant
@@ -240,7 +241,7 @@ internal object V90 : AGPInterface {
 
     override val Variant.symbolList: FileCollection
         get() = when (this) {
-            is ApplicationVariant -> getFinalArtifactFiles(SingleArtifact.RUNTIME_SYMBOL_LIST)
+            is ApplicationVariant, is DynamicFeatureVariant -> getFinalArtifactFiles(SingleArtifact.RUNTIME_SYMBOL_LIST)
             is LibraryVariant -> getFinalArtifactFiles(InternalArtifactType.COMPILE_SYMBOL_LIST)
             else -> TODO("Unsupported variant type: $name@${javaClass.name}")
         }

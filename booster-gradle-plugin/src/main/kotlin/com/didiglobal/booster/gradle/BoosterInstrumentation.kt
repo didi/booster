@@ -39,6 +39,9 @@ interface BoosterInstrumentationParameters : InstrumentationParameters {
     val applicationId: Property<String>
 
     @get:Input
+    val dynamicFeatureBuild: Property<Boolean>
+
+    @get:Input
     val debuggable: Property<Boolean>
 
     @get:Input

@@ -5,8 +5,10 @@ import com.android.build.api.dsl.CommonExtension
 import com.android.build.api.instrumentation.InstrumentationScope
 import com.android.build.api.variant.AndroidComponentsExtension
 import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.DynamicFeatureVariant
 import com.android.build.api.variant.LibraryVariant
 import com.android.build.api.variant.ScopedArtifacts
+import com.android.build.api.variant.Variant
 import com.android.build.gradle.AppExtension
 import com.android.build.gradle.BaseExtension
 import com.android.build.gradle.LibraryExtension
@@ -126,6 +128,7 @@ class BoosterPlugin : Plugin<Project> {
                 params.projectPath.set(project.path)
                 params.variantName.set(variant.name)
                 params.applicationId.set(variant.namespace)
+                params.dynamicFeatureBuild.set(variant.isDynamicFeatureBuild)
                 params.debuggable.set(variant.isDebuggable)
                 params.dataBindingEnabled.set(project.isDataBindingEnabled)
                 params.properties.set(project.boosterProperties)
@@ -152,11 +155,12 @@ class BoosterPlugin : Plugin<Project> {
             ) {
                 it.transformers = loadTransformers(classLoader)
                 it.variantName = variant.name
+                it.dynamicFeatureBuild = variant.isDynamicFeatureBuild
                 it.debuggable = variant.isDebuggable
                 it.dataBindingEnabled = project.isDataBindingEnabled
                 it.projectDirectory.set(project.layout.projectDirectory)
                 it.artifactManager = variant.artifactManager
-                if (variant is ApplicationVariant || variant is LibraryVariant) {
+                if (variant is ApplicationVariant || variant is DynamicFeatureVariant || variant is LibraryVariant) {
                     it.inputs.files(variant.mergedManifests, variant.symbolList, variant.mergedRes)
                 }
                 it.applicationId = variant.namespace.get()
@@ -278,6 +282,9 @@ internal val Project.boosterProperties: Map<String, String>
     }.mapValues {
         it.value.toString()
     }
+
+private val Variant.isDynamicFeatureBuild: Boolean
+    get() = this is DynamicFeatureVariant || (this is ApplicationVariant && AGP.run { hasDynamicFeature })
 
 /**
  * Only namespaced scalar extras are implicit transformer inputs. Gradle also puts user-level

@@ -2,6 +2,7 @@ package com.didiglobal.booster.transform
 
 import com.android.SdkConstants
 import com.android.build.api.variant.ApplicationVariant
+import com.android.build.api.variant.DynamicFeatureVariant
 import com.android.build.api.variant.LibraryVariant
 import com.android.build.api.variant.Variant
 import com.didiglobal.booster.gradle.*
@@ -17,11 +18,12 @@ val Variant.artifactManager: ArtifactManager
 private class VariantArtifactManager(variant: Variant) : ArtifactManager {
 
     private val files = with(variant) {
-        val supportsResources = this is ApplicationVariant || this is LibraryVariant
+        val producesApk = this is ApplicationVariant || this is DynamicFeatureVariant
+        val supportsResources = producesApk || this is LibraryVariant
         mapOf(
             ArtifactManager.AAR to if (this is LibraryVariant) aar else null,
             ArtifactManager.ALL_CLASSES to allClasses,
-            ArtifactManager.APK to if (this is ApplicationVariant) apk else null,
+            ArtifactManager.APK to if (producesApk) apk else null,
             ArtifactManager.MERGED_ASSETS to if (supportsResources) mergedAssets else null,
             ArtifactManager.MERGED_RES to mergedRes,
             ArtifactManager.MERGED_MANIFESTS to mergedManifests,
