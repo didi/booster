@@ -291,13 +291,22 @@ class ThreadTransformer : ClassTransformer {
     }
 
     private fun MethodInsnNode.transformThreadInvokeSpecial(klass: ClassNode, method: MethodNode, init: MethodInsnNode = this) {
+        // A new Thread() { ... } allocates the anonymous class, so the NEW Thread rewrite
+        // never sees it. Keep its fields and run() override and change only its direct super call.
+        if (klass.superName == THREAD && method.name == "<init>" &&
+                klass.innerClasses.any { it.name == klass.name && it.innerName == null } &&
+                klass.methods.singleOrNull { it.name == "<init>" } === method &&
+                (desc in UNNAMED_THREAD_CONSTRUCTORS || desc in NAMED_THREAD_CONSTRUCTORS || desc == STACK_SIZE_THREAD_CONSTRUCTOR)) {
+            klass.superName = SHADOW_THREAD
+            owner = SHADOW_THREAD
+            desc = desc.replace(")V", "Ljava/lang/String;)V")
+            method.instructions.insertBefore(this, LdcInsnNode(makeThreadName(klass.className)))
+            logger.println(" * $THREAD => $SHADOW_THREAD: ${klass.name}.${method.name}${method.desc}")
+            return
+        }
+
         when (this.desc) {
-            // Thread()
-            "()V",
-            // Thread(Runnable)
-            "(Ljava/lang/Runnable;)V",
-            // Thread(ThreaGroup, Runnable)
-            "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;)V" -> {
+            in UNNAMED_THREAD_CONSTRUCTORS -> {
                 method.instructions.insertBefore(this, LdcInsnNode(makeThreadName(klass.className)))
                 val r = this.desc.lastIndexOf(')')
                 val desc = "${this.desc.substring(0, r)}Ljava/lang/String;${this.desc.substring(r)}"
@@ -305,22 +314,14 @@ class ThreadTransformer : ClassTransformer {
                 logger.println(" * ${this.owner}.${this.name}${this.desc} => ${this.owner}.${this.name}$desc: ${klass.name}.${method.name}${method.desc}")
                 this.desc = desc
             }
-            // Thread(String)
-            "(Ljava/lang/String;)V",
-            // Thread(ThreadGroup, String)
-            "(Ljava/lang/ThreadGroup;Ljava/lang/String;)V",
-            // Thread(Runnable, String)
-            "(Ljava/lang/Runnable;Ljava/lang/String;)V",
-            // Thread(ThreadGroup, Runnable, String)
-            "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;)V" -> {
+            in NAMED_THREAD_CONSTRUCTORS -> {
                 method.instructions.apply {
                     insertBefore(init, LdcInsnNode(makeThreadName(klass.className)))
                     insertBefore(init, MethodInsnNode(Opcodes.INVOKESTATIC, SHADOW_THREAD, "makeThreadName", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;", false))
                 }
                 logger.println(" + $SHADOW_THREAD.makeThreadName(Ljava/lang/String;Ljava/lang/String;) => ${this.owner}.${this.name}${this.desc}: ${klass.name}.${method.name}${method.desc}")
             }
-            // Thread(ThreadGroup, Runnable, String, long)
-            "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;J)V" -> {
+            STACK_SIZE_THREAD_CONSTRUCTOR -> {
                 // in order to modify the thread name, the penultimate argument `name` have to be moved on the top
                 // of operand stack, so that the `ShadowThread.makeThreadName(String, String)` could be invoked to
                 // consume the `name` on the top of operand stack, and then a new name returned on the top of
@@ -441,6 +442,21 @@ class ThreadTransformer : ClassTransformer {
     }
 
 }
+
+private val UNNAMED_THREAD_CONSTRUCTORS = setOf(
+        "()V",
+        "(Ljava/lang/Runnable;)V",
+        "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;)V"
+)
+
+private val NAMED_THREAD_CONSTRUCTORS = setOf(
+        "(Ljava/lang/String;)V",
+        "(Ljava/lang/ThreadGroup;Ljava/lang/String;)V",
+        "(Ljava/lang/Runnable;Ljava/lang/String;)V",
+        "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;)V"
+)
+
+private const val STACK_SIZE_THREAD_CONSTRUCTOR = "(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;J)V"
 
 private fun makeThreadName(name: String) = MARK + name
 
