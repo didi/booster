@@ -10,7 +10,10 @@ import com.didiglobal.booster.aapt2.Aapt2Container.ResTable
 import com.didiglobal.booster.aapt2.Aapt2Container.WebP
 import com.didiglobal.booster.aapt2.Aapt2Container.Xml
 import com.didiglobal.booster.aapt2.legacy.ResourcesInternalLegacy
+import java.io.DataInputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder.LITTLE_ENDIAN
 
 val File.header: Header
     get() = BinaryParser(this).use { parser ->
@@ -18,35 +21,42 @@ val File.header: Header
     }
 
 val File.metadata: Metadata
-    get() = BinaryParser(this).use { parser ->
-        val magic = parser.readInt()
-        parser.seek(0)
-
-        return when (magic) {
+    get() = inputStream().use { file ->
+        // A mapped buffer can keep a .flat file locked on Windows after its channel closes.
+        // Read just the header and protobuf so AAPT2 can immediately replace the file.
+        val input = DataInputStream(file)
+        val header = input.readLittleEndian(12)
+        val legacy = when (header.getInt(0)) {
             MAGIC -> {
-                parser.parseHeader()
-                val type = parser.readInt()
-                @Suppress("UNUSED_VARIABLE")
-                val length = parser.readLong()
-
-                when (type) {
-                    RES_FILE -> parser.parseResFileMetadata()
-                    else -> throw RuntimeException("Unsupported entry type 0x${type.toString(16)} `$canonicalPath`")
-                }
+                BinaryParser(header).use { it.parseHeader() }
+                false
             }
-            RES_FILE -> parser.parseLegacyMetadata()
+            RES_FILE -> true
             else -> throw Aapt2ParseException("Unrecognized file `$canonicalPath`")
         }
+        val size = if (legacy) {
+            header.getLong(4)
+        } else {
+            val entry = input.readLittleEndian(24)
+            val type = entry.getInt(0)
+            if (type != RES_FILE) {
+                throw Aapt2ParseException("Unsupported entry type 0x${type.toString(16)} `$canonicalPath`")
+            }
+            // Entry type (4), entry size (8), protobuf size (4), payload size (8).
+            entry.getInt(12).toLong()
+        }
+        if (size < 0 || size > Int.MAX_VALUE || size > file.channel.size() - file.channel.position()) {
+            throw Aapt2ParseException("Invalid metadata size $size in `$canonicalPath`")
+        }
+        val data = ByteArray(size.toInt()).also(input::readFully)
+        if (legacy) data.parseLegacyMetadata() else data.parseResFileMetadata()
     }
 
-private fun BinaryParser.parseResFileMetadata(): Metadata {
-    val headerSize = readInt()
-    @Suppress("UNUSED_VARIABLE")
-    val dataSize = readLong()
+private fun DataInputStream.readLittleEndian(size: Int): ByteBuffer =
+        ByteBuffer.wrap(ByteArray(size).also(::readFully)).order(LITTLE_ENDIAN)
 
-    return parse {
-        ResourcesInternal.CompiledFile.parseFrom(readBytes(headerSize))
-    }.let {
+private fun ByteArray.parseResFileMetadata(): Metadata {
+    return ResourcesInternal.CompiledFile.parseFrom(this).let {
         Metadata(it.resourceName, it.sourcePath, Configuration().apply {
             size = it.config.serializedSize
             if (size <= 0) {
@@ -98,13 +108,8 @@ private fun BinaryParser.parseResFileMetadata(): Metadata {
     }
 }
 
-private fun BinaryParser.parseLegacyMetadata(): Metadata {
-    @Suppress("UNUSED_VARIABLE")
-    val entryType = readInt()
-    val entryLength = readLong()
-    return parse {
-        ResourcesInternalLegacy.CompiledFileLegacy.parseFrom(readBytes(entryLength.toInt()))
-    }.let {
+private fun ByteArray.parseLegacyMetadata(): Metadata {
+    return ResourcesInternalLegacy.CompiledFileLegacy.parseFrom(this).let {
         Metadata(it.resourceName, it.sourcePath, BinaryParser(it.config.data.toByteArray()).use { parser ->
             parser.parseConfiguration()
         })
