@@ -3,6 +3,7 @@ package com.didiglobal.booster.gradle
 import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.ClassEmitter
 import com.didiglobal.booster.transform.TransformContext
+import com.didiglobal.booster.transform.TransformListener
 import com.didiglobal.booster.transform.emitClass
 import org.apache.commons.compress.archivers.jar.JarArchiveOutputStream
 import org.objectweb.asm.ClassWriter
@@ -48,6 +49,27 @@ class GeneratedClassesTest {
             assertFailsWith<IllegalStateException> {
                 generated.writeTo(jar, setOf("demo/Helper.class"))
             }
+        }
+    }
+
+    @Test
+    fun `post-transform emissions fail even if the jar had no generated classes`() {
+        val listener = object : TransformListener {
+            override fun onPostTransform(context: TransformContext) {
+                context.emitClass(classFile("demo/Registry"))
+            }
+        }
+        JarArchiveOutputStream(ByteArrayOutputStream()).use { generated.writeTo(it, emptySet()) }
+        assertFailsWith<IllegalStateException> { listener.onPostTransform(context) }
+    }
+
+    @Test
+    fun `flushing generated classes is a one-way operation`() {
+        context.emitClass(classFile("demo/Helper"))
+        JarArchiveOutputStream(ByteArrayOutputStream()).use { generated.writeTo(it, emptySet()) }
+        assertFailsWith<IllegalStateException> { context.emitClass(classFile("demo/LateHelper")) }
+        JarArchiveOutputStream(ByteArrayOutputStream()).use { jar ->
+            assertFailsWith<IllegalStateException> { generated.writeTo(jar, emptySet()) }
         }
     }
 

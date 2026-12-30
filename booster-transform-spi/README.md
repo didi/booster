@@ -29,6 +29,9 @@ override fun transform(context: TransformContext, bytecode: ByteArray): ByteArra
 
 Each helper must contain a complete class file with its own unique internal name.
 Booster writes the helpers to the output JAR after the parallel visitors finish.
+Finish all calls to `emitClass` before `transform` returns.
+The output is closed by `onPostTransform`, so emitting a class there throws
+`IllegalStateException`.
 Helpers bypass subsequent visitors, so emit their final bytecode.
 A duplicate name, including a collision with an input class, fails the build.
 
