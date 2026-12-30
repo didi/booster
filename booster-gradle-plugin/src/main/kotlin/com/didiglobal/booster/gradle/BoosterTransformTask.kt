@@ -20,6 +20,7 @@ import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.tasks.CompileClasspath
@@ -44,7 +45,12 @@ abstract class BoosterTransformTask : DefaultTask() {
     abstract var applicationId: String
 
     @get:Input
-    val boosterProperties: Map<String, String> = project.boosterProperties
+    abstract val boosterProperties: MapProperty<String, String>
+
+    init {
+        val owner = project
+        boosterProperties.convention(owner.provider { owner.boosterProperties })
+    }
 
     @get:Internal
     abstract var transformers: Collection<Transformer>
@@ -103,7 +109,7 @@ abstract class BoosterTransformTask : DefaultTask() {
             override val isDebuggable: Boolean = debuggable
             override val isDataBindingEnabled: Boolean = dataBindingEnabled
 
-            private fun property(name: String) = boosterProperties[name] ?: providers.gradleProperty(name).orNull
+            private fun property(name: String) = boosterProperties.get()[name] ?: providers.gradleProperty(name).orNull
 
             override fun hasProperty(name: String): Boolean = property(name) != null
             override fun <T> getProperty(name: String, default: T): T = property(name).toProperty(default)
