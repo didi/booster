@@ -1,3 +1,7 @@
+## Unreleased
+
+- [Changes for the next release](./release-notes/unreleased/)
+
 ## v5.3.0
 
 - Add `TransformScope` to the transform SPI, transformers which declare `TransformScope.CLASS` (all the built-in ones) are applied with AGP instrumentation to keep incremental builds fast, see [#498](https://github.com/didi/booster/issues/498); the previous single-jar implementation is kept for `TransformScope.PROGRAM` transformers

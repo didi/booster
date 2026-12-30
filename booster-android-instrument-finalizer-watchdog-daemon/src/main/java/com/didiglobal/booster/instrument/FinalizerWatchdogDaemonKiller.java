@@ -34,8 +34,8 @@ public class FinalizerWatchdogDaemonKiller {
             field.setAccessible(true);
             final long timeout = field.getLong(null);
             return timeout > 0 && timeout <= TimeUnit.SECONDS.toNanos(30);
-        } catch (final Exception | LinkageError ignored) {
-            // Unknown runtime implementations must retain their own watchdog.
+        } catch (final Exception | LinkageError failure) {
+            Log.w(TAG, "Keeping FinalizerWatchdogDaemon because MAX_FINALIZE_NANOS is unavailable on API " + sdkInt, failure);
             return false;
         }
     }
