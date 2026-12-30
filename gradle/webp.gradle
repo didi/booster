@@ -1,0 +1,64 @@
+import javax.inject.Inject
+import org.gradle.process.ExecOperations
+
+// Apply from an Android application module. Only src/main/webp is converted.
+abstract class GenerateWebpResources extends DefaultTask {
+    @InputDirectory
+    @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getSourceDirectory()
+
+    @InputFile
+    @PathSensitive(PathSensitivity.NONE)
+    abstract RegularFileProperty getEncoder()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDirectory()
+
+    @Inject
+    abstract FileSystemOperations getFiles()
+
+    @Inject
+    abstract ExecOperations getProcesses()
+
+    @TaskAction
+    void generate() {
+        File source = sourceDirectory.get().asFile
+        File output = outputDirectory.get().asFile
+        File cwebp = encoder.get().asFile
+        files.sync {
+            from(source)
+            into(output)
+        }
+
+        // Work on generated copies so a failed conversion never changes source files.
+        outputDirectory.get().asFileTree.matching {
+            include 'drawable/*.png', 'drawable-*/*.png', 'mipmap/*.png', 'mipmap-*/*.png'
+            exclude '**/*.9.png'
+        }.each { File png ->
+            File webp = new File(png.parentFile, png.name.dropRight(4) + '.webp')
+            if (webp.exists()) {
+                throw new GradleException("Both ${png.name} and ${webp.name} define the same resource in ${png.parentFile.name}")
+            }
+            processes.exec {
+                commandLine cwebp, '-quiet', '-lossless', '-exact', png, '-o', webp
+            }
+            if (!webp.isFile() || webp.length() == 0) {
+                throw new GradleException("cwebp produced no output for $png")
+            }
+            java.nio.file.Files.delete((webp.length() < png.length() ? png : webp).toPath())
+        }
+    }
+}
+
+def webpSource = layout.projectDirectory.dir('src/main/webp')
+def webpEncoder = layout.file(providers.gradleProperty('cwebpPath').map { new File(it) })
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    if (variant.minSdk.apiLevel < 18) {
+        throw new GradleException('Lossless WebP requires minSdk 18 or higher')
+    }
+    def generator = tasks.register("generate${variant.name.capitalize()}WebpResources", GenerateWebpResources) {
+        sourceDirectory.set(webpSource)
+        encoder.set(webpEncoder)
+    }
+    variant.sources.res.addGeneratedSourceDirectory(generator) { it.outputDirectory }
+}

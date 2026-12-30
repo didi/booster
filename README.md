@@ -194,7 +194,33 @@ Most `Task` based modules are no longer supported in Booster 5.0.0, however, the
 
 About the details, please see [Migrate from Booster 4.x to 5.x](https://booster.johnsonlee.io/en/migration/)
 
-> 详情请参见 [从 Booster 4.x 迁移到 5.x](https://booster.johnsonlee.io/zh/migration
+> 详情请参见 [从 Booster 4.x 迁移到 5.x](https://booster.johnsonlee.io/zh/migration/)
+
+### Migrate WebP compression on AGP 8 | 迁移 WebP 压缩
+
+Remove `booster-task-compression-cwebp` from the buildscript classpath when upgrading to Booster 5. In [#439](https://github.com/didi/booster/issues/439), the alpha2 processor requested `mergeResourcesTask` before AGP created it. [Beta1 removed the processor](https://github.com/didi/booster/commit/e3e4e5313284c26670d5adce490396e47abd5a5c), so successful configuration alone does not confirm that any PNGs were converted.
+
+> 升级到 Booster 5 时请从构建脚本的 classpath 移除 `booster-task-compression-cwebp`。alpha2 过早读取 `mergeResourcesTask`，beta1 移除了该处理器。请检查最终 APK，确认图片是否已转换。
+
+For an application with [minSdk 18 or later](https://developer.android.com/studio/write/convert-webp), the optional [webp.gradle](./gradle/webp.gradle) script uses AGP's [generated resource directories](https://developer.android.com/reference/tools/gradle-api/8.1/com/android/build/api/variant/SourceDirectories) and a local [cwebp](https://developers.google.com/speed/webp/docs/cwebp) executable.
+
+1. Copy the script to `gradle/webp.gradle` in your project. Apply it in the application module after the Android plugin.
+2. Move selected PNGs from `src/main/res` to `src/main/webp`, keeping the qualified directories such as `drawable-hdpi/logo.png`. Choose files shared by every variant. Generated resources can override flavor or build type overlays, so keep any resource with such overrides in the usual source sets.
+3. Set `cwebpPath` to the absolute executable path in your local Gradle properties or pass it on the command line.
+
+> 将脚本复制到项目的 `gradle/webp.gradle`，在应用模块中引入。将所有变体共用的 PNG 从 `src/main/res` 移到 `src/main/webp`，保留密度等目录限定符。变体单独覆盖的图片请留在原处。设置 `cwebpPath` 指向本机可执行文件。
+
+```groovy
+// app/build.gradle
+apply from: rootProject.file('gradle/webp.gradle')
+```
+
+```shell
+./gradlew :app:assembleDebug -PcwebpPath="$(command -v cwebp)"
+unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'res/.*\.webp'
+```
+
+The script converts ordinary drawable and mipmap PNGs to lossless WebP only when the result is smaller. It copies nine-patches, raw resources and other files unchanged. Original files, dependencies and assets stay untouched. Select inputs by moving files into the dedicated directory. Legacy quality and ignore properties do not apply.
 
 ## Samples | 示例
 
