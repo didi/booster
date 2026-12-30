@@ -74,7 +74,7 @@ class ThreadTransformer : ClassTransformer {
                     Opcodes.ARETURN -> if (method.desc == "L$THREAD;") {
                         method.instructions.insertBefore(it, LdcInsnNode(makeThreadName(klass.className)))
                         method.instructions.insertBefore(it, MethodInsnNode(Opcodes.INVOKESTATIC, SHADOW_THREAD, "setThreadName", "(Ljava/lang/Thread;Ljava/lang/String;)Ljava/lang/Thread;", false))
-                        logger.println(" + $SHADOW_THREAD.makeThreadName(Ljava/lang/String;Ljava/lang/String;): ${klass.name}.${method.name}${method.desc}")
+                        logger.println(" + $SHADOW_THREAD.setThreadName(Ljava/lang/Thread;Ljava/lang/String;)Ljava/lang/Thread;: ${klass.name}.${method.name}${method.desc}")
                     }
                 }
             }
@@ -88,7 +88,7 @@ class ThreadTransformer : ClassTransformer {
                 "start()V" -> {
                     method.instructions.insertBefore(this, LdcInsnNode(makeThreadName(klass.className)))
                     method.instructions.insertBefore(this, MethodInsnNode(Opcodes.INVOKESTATIC, SHADOW_THREAD, "setThreadName", "(Ljava/lang/Thread;Ljava/lang/String;)Ljava/lang/Thread;", false))
-                    logger.println(" + $SHADOW_THREAD.makeThreadName(Ljava/lang/String;Ljava/lang/String;) => ${this.owner}.${this.name}${this.desc}: ${klass.name}.${method.name}${method.desc}")
+                    logger.println(" + $SHADOW_THREAD.setThreadName(Ljava/lang/Thread;Ljava/lang/String;)Ljava/lang/Thread; => ${this.owner}.${this.name}${this.desc}: ${klass.name}.${method.name}${method.desc}")
                     this.owner = THREAD
                 }
                 "setName(Ljava/lang/String;)V" -> {
@@ -222,7 +222,8 @@ class ThreadTransformer : ClassTransformer {
     }
 
     private fun MethodInsnNode.transformTimerInvokeSpecial(klass: ClassNode, method: MethodNode, init: MethodInsnNode = this) {
-        when (this.desc) {
+        val originalDesc = desc
+        when (originalDesc) {
             // Timer()
             "()V" -> {
                 method.instructions.insertBefore(init, LdcInsnNode(makeThreadName(klass.className)))
@@ -260,7 +261,9 @@ class ThreadTransformer : ClassTransformer {
                     insertBefore(init, InsnNode(Opcodes.SWAP))
                 }
             }
+            else -> return
         }
+        logger.println(" + name $owner.<init>$originalDesc: ${klass.name}.${method.name}${method.desc}")
     }
 
     private fun MethodInsnNode.transformHandlerThreadInvokeSpecial(klass: ClassNode, method: MethodNode, init: MethodInsnNode = this) {
@@ -408,6 +411,7 @@ class ThreadTransformer : ClassTransformer {
         }?.isInstanceOf { init: MethodInsnNode ->
             // replace original type with shadowed type
             // e.g. android/os/HandlerThread => com/didiglobal/booster/instrument/ShadowHandlerThread
+            val originalType = this.desc
             this.desc = type
 
             // replace the constructor of original type with the constructor of shadowed type
@@ -421,6 +425,7 @@ class ThreadTransformer : ClassTransformer {
             if (optimizable) {
                 method.instructions.insertBefore(init, LdcInsnNode(optimizationEnabled))
             }
+            logger.println(" * NEW $originalType => $type: ${klass.name}.${method.name}${method.desc}")
         } ?: throw TransformException("`invokespecial $desc` not found: ${klass.name}.${method.name}${method.desc}")
     }
 
