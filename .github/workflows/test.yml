@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        agp: ['8.3', '8.4', '8.5', '8.6', '8.7', '8.8', '8.9', '8.10', '8.12']
+        agp: ['8.3', '8.4', '8.5', '8.6', '8.7', '8.8', '8.9', '8.10', '8.11', '8.12', '8.13', '9.1', '9.2', '9.3', '9.4', '9.5']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -165,6 +165,10 @@ jobs:
       - id: module
         shell: bash
         run: echo "name=booster-android-gradle-v$(echo '${{ matrix.agp }}' | tr . _)" >> "$GITHUB_OUTPUT"
+      - name: Install Android SDK packages
+        shell: bash
+        run: |
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "platforms;android-35" "build-tools;35.0.0" "build-tools;36.0.0" >/dev/null
       - shell: bash
         run: ./gradlew ${{ steps.module.outputs.name }}:integrationTest -S --no-daemon -Pversion=${{ github.run_number }}
       - uses: actions/upload-artifact@v4

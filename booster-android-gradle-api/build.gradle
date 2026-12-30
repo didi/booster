@@ -14,8 +14,15 @@ dependencies {
     implementation project(':booster-android-gradle-v8_8')
     implementation project(':booster-android-gradle-v8_9')
     implementation project(':booster-android-gradle-v8_10')
+    implementation project(':booster-android-gradle-v8_11')
     implementation project(':booster-android-gradle-v8_12')
+    implementation project(':booster-android-gradle-v8_13')
     implementation project(':booster-android-gradle-v9_0')
+    implementation project(':booster-android-gradle-v9_1')
+    implementation project(':booster-android-gradle-v9_2')
+    implementation project(':booster-android-gradle-v9_3')
+    implementation project(':booster-android-gradle-v9_4')
+    implementation project(':booster-android-gradle-v9_5')
     compileOnly 'com.android.tools.build:gradle:8.0.0'
     testCompileOnly 'com.android.tools.build:gradle:8.0.0'
 }
