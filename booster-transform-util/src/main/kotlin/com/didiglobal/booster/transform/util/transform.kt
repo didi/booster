@@ -14,12 +14,15 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.Base64
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionHandler
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.jar.JarFile
+import java.util.jar.Manifest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
@@ -60,12 +63,19 @@ fun ZipFile.transform(
         transformer: (ByteArray) -> ByteArray = { it -> it }
 ) {
     val entries = mutableSetOf<String>()
-    val creator = ParallelScatterZipCreator(ThreadPoolExecutor(NCPU, NCPU, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(), Executors.defaultThreadFactory(), RejectedExecutionHandler { runnable, _ ->
+    // Keep verification on the input JarFile. Only edit a separate manifest for the new archive.
+    val manifest = if (this is JarFile) getJarEntry(JarFile.MANIFEST_NAME)?.let { entry ->
+        getInputStream(entry).use(::Manifest).takeIf { mf ->
+            mf.entries.any { (name, attrs) -> name.endsWith(".class") && attrs.getValue(SHA256_DIGEST) != null }
+        }
+    } else null
+    val executor = ThreadPoolExecutor(NCPU, NCPU, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>(), Executors.defaultThreadFactory(), RejectedExecutionHandler { runnable, _ ->
         runnable.run()
-    }))
+    })
+    val creator = ParallelScatterZipCreator(executor)
 
     entries().asSequence().filterNot {
-        isJarSignatureRelatedFiles(it.name)
+        isJarSignatureRelatedFiles(it.name) || (manifest != null && it.name == JarFile.MANIFEST_NAME)
     }.forEach { entry ->
         if (!entries.contains(entry.name)) {
             val zae = entryFactory(entry)
@@ -73,7 +83,15 @@ fun ZipFile.transform(
                 when (entry.name.substringAfterLast('.', "")) {
                     "class" -> getInputStream(entry).use { src ->
                         try {
-                            src.transform(transformer).inputStream()
+                            val bytes = src.transform(transformer)
+                            // A distinct worker owns each entry's attributes.
+                            manifest?.getAttributes(entry.name)?.let { attrs ->
+                                if (attrs.getValue(SHA256_DIGEST) != null) {
+                                    val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+                                    attrs.putValue(SHA256_DIGEST, Base64.getEncoder().encodeToString(digest))
+                                }
+                            }
+                            bytes.inputStream()
                         } catch (e: Exception) {
                             throw IOException("Failed to transform ${this.name}!/${entry.name}", e)
                         }
@@ -89,8 +107,25 @@ fun ZipFile.transform(
         }
     }
 
-    ZipArchiveOutputStream(output).use(creator::writeTo)
+    ZipArchiveOutputStream(output).use { zip ->
+        if (manifest != null) {
+            // JarInputStream expects the manifest before the first class. Wait for the
+            // scatter phase to finish without holding all transformed classes in memory.
+            executor.shutdown()
+            check(executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS))
+            val header = ZipEntry(JarFile.MANIFEST_NAME).apply {
+                method = ZipEntry.DEFLATED
+                time = getEntry(name).time
+            }
+            zip.putArchiveEntry(entryFactory(header))
+            manifest.write(zip)
+            zip.closeArchiveEntry()
+        }
+        creator.writeTo(zip)
+    }
 }
+
+private const val SHA256_DIGEST = "SHA-256-Digest"
 
 fun ZipFile.transform(
         output: File,
