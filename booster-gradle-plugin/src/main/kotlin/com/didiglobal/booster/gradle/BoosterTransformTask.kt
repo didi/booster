@@ -41,6 +41,9 @@ abstract class BoosterTransformTask : DefaultTask() {
     @get:Input
     abstract var applicationId: String
 
+    @get:Input
+    val boosterProperties: Map<String, String> = project.boosterProperties
+
     @get:Internal
     abstract var transformers: Collection<Transformer>
 

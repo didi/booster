@@ -263,7 +263,7 @@ private val Task.isConsumerOfInstrumentedDependencies: Boolean
 
 private const val PROPERTY_PREFIX = "booster."
 
-private val Project.boosterProperties: Map<String, String>
+internal val Project.boosterProperties: Map<String, String>
     get() = properties.filter { (name, value) ->
         name.startsWith(PROPERTY_PREFIX) && value != null
     }.mapValues {
