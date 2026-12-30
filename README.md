@@ -115,17 +115,24 @@ apply plugin: 'com.android.application'
 apply plugin: 'com.didiglobal.booster' // ③
 ```
 
-Then using the following command in terminal to check if Booster enabled
+### Check a transformation report | 查看转换报告
 
-> 然后在终端用如下命令来确认 Booster 是否启用：
+With `booster-transform-r-inline` on the buildscript classpath, run the debug build for the module that applies Booster. Replace `:app` and `debug` with your module and variant as needed.
 
-```bash
-./gradlew assembleDebug --dry-run
+> 在 buildscript 中引入 `booster-transform-r-inline`，然后构建应用了 Booster 的模块。请根据项目替换模块名和构建变体。
+
+```sh
+./gradlew :app:assembleDebug --rerun-tasks
+cat app/build/reports/booster-transform-r-inline/debug/report.txt
 ```
 
-If *transformDebugClassesWithAsm* can be found in the output, it means *Booster* is enabled. Congratulations! 🎉🎉🎉
+Look for a resource field and its inlined integer value. Reports belong to individual transformers. Check the module's build directory and the transformer's output when the build finishes. A dry run only lists tasks. An up-to-date or cached task can also skip report generation.
 
-> 如果在命令行输出中能搜到 *transformDebugClassesWithAsm* 说明 *Booster* 已经启用了，那么恭喜你！ 🎉🎉🎉
+> 报告会列出被内联的资源字段和对应的整数值。报告由各转换器写入，请在构建结束后查看对应模块的构建目录。`--dry-run` 只列出任务。任务已是最新状态或命中构建缓存时，也可能跳过报告生成。
+
+Booster 5.3+ logs the selected transform mode. Look for `transformDebugClassesWithAsm` in instrumentation mode or `transformDebugClassesWithBooster` in scoped-artifacts mode. Other plugins can also register ASM visitors, so check the report for evidence that R inlining ran.
+
+> Booster 5.3 及以上版本会打印转换模式。两种模式对应的任务分别为 `transformDebugClassesWithAsm` 和 `transformDebugClassesWithBooster`。其他插件也可能注册 ASM 访问器，请通过报告确认资源内联是否执行。
 
 Please note that *Booster* only registers the class transformation when at least one `booster-transform-*` module (or a custom `Transformer`) is on the buildscript classpath, otherwise nothing is registered and the build is not affected at all.
 
