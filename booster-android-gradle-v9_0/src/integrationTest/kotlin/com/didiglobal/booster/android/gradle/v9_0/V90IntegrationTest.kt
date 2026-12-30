@@ -37,6 +37,7 @@ import com.didiglobal.booster.gradle.project
 import com.didiglobal.booster.gradle.symbolList
 import com.didiglobal.booster.gradle.symbolListWithPackageName
 import com.didiglobal.booster.gradle.targetVersion
+import com.didiglobal.booster.gradle.writeTestKitClasspath
 import com.didiglobal.booster.kotlinx.search
 import io.bootstage.testkit.gradle.Case
 import io.bootstage.testkit.gradle.VariantTestCase
@@ -82,6 +83,7 @@ abstract class V90IntegrationTest(private val isLib: Boolean) {
     @Before
     fun setup() {
         projectDir.copyFromResource("${if (isLib) "lib" else "app"}.gradle", "build.gradle")
+        projectDir.writeTestKitClasspath(javaClass)
         projectDir.copyFromResource("buildSrc")
         projectDir.copyFromResource("src")
         projectDir.newFile("gradle.properties").writeText("org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g")
