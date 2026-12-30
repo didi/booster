@@ -70,19 +70,25 @@ fun ZipFile.transform(
         if (!entries.contains(entry.name)) {
             val zae = entryFactory(entry)
             val stream = InputStreamSupplier {
-                when (entry.name.substringAfterLast('.', "")) {
-                    "class" -> getInputStream(entry).use { src ->
-                        try {
-                            src.transform(transformer).inputStream()
-                        } catch (e: Exception) {
-                            throw IOException("Failed to transform ${this.name}!/${entry.name}", e)
-                        }
-                    }
-                    else -> getInputStream(entry)
+                if (entry.name.endsWith(".class")) {
+                    getInputStream(entry).use { it.transform(transformer).inputStream() }
+                } else {
+                    getInputStream(entry)
                 }
             }
 
-            creator.addArchiveEntry(zae, stream)
+            // Resource streams are consumed by the scatter worker after the supplier returns.
+            val work = creator.createCallable(zae, stream)
+            creator.submitStreamAwareCallable {
+                try {
+                    work.call()
+                } catch (e: Error) {
+                    e.addSuppressed(IOException("Failed to transform ${this.name}!/${entry.name}"))
+                    throw e
+                } catch (e: Exception) {
+                    throw IOException("Failed to transform ${this.name}!/${entry.name}", e)
+                }
+            }
             entries.add(entry.name)
         } else {
             System.err.println("Duplicated jar entry: ${this.name}!/${entry.name}")
