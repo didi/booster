@@ -13,6 +13,11 @@ sourceSets {
     }
 }
 
+dependencies {
+    // BoosterEndToEndTest reads the dex files of the fixture's APKs and bundles
+    integrationTestImplementation 'org.smali:dexlib2:2.5.2'
+}
+
 configurations {
     integrationTestImplementation.extendsFrom testImplementation
     integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
@@ -46,6 +51,12 @@ task integrationTest(type: Test) {
     def androidHome = System.getenv('ANDROID_HOME') ?: "${System.getProperty('user.home')}/Library/Android/sdk"
     environment 'ANDROID_HOME', androidHome
     systemProperty 'android.sdk.dir', androidHome
+
+    // BoosterEndToEndTest builds this project with the Booster artifacts in the local Maven repository
+    def fixture = rootProject.file('gradle/integrationTest/fixture')
+    inputs.dir(fixture).withPropertyName('endToEndFixture').withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty 'booster.e2e.fixture', fixture.absolutePath
+    systemProperty 'booster.version', project.version
 }
 
 check.dependsOn integrationTest
