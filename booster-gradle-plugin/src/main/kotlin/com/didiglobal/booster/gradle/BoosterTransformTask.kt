@@ -21,6 +21,7 @@ import org.gradle.api.file.Directory
 import org.gradle.api.file.RegularFile
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
@@ -42,7 +43,12 @@ abstract class BoosterTransformTask : DefaultTask() {
     abstract var applicationId: String
 
     @get:Input
-    val boosterProperties: Map<String, String> = project.boosterProperties
+    abstract val boosterProperties: MapProperty<String, String>
+
+    init {
+        val owner = project
+        boosterProperties.convention(owner.provider { owner.boosterProperties })
+    }
 
     @get:Internal
     abstract var transformers: Collection<Transformer>

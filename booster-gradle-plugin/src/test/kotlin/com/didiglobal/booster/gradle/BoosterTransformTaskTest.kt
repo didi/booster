@@ -11,13 +11,13 @@ class BoosterTransformTaskTest {
         val project = ProjectBuilder.builder().build()
         val ignores = "booster.transform.r.inline.ignores"
         project.extensions.extraProperties.set("unrelated", "value")
-        fun inputs(name: String) = project.tasks.create(name, BoosterTransformTask::class.java).apply {
+        val task = project.tasks.create("transform", BoosterTransformTask::class.java).apply {
             applicationId = "app"
-        }.inputs.properties
+        }
 
-        assertEquals(emptyMap<String, String>(), inputs("before")["boosterProperties"])
+        assertEquals(emptyMap<String, String>(), task.inputs.properties["boosterProperties"])
         project.extensions.extraProperties.set(ignores, "android/*,androidx/*")
-        assertEquals(mapOf(ignores to "android/*,androidx/*"), inputs("after")["boosterProperties"])
+        assertEquals(mapOf(ignores to "android/*,androidx/*"), task.inputs.properties["boosterProperties"])
     }
 
 }
