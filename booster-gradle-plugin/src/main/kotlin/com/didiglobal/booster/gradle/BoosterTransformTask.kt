@@ -5,8 +5,8 @@ import com.android.build.api.variant.Variant
 import com.didiglobal.booster.kotlinx.NCPU
 import com.didiglobal.booster.kotlinx.search
 import com.didiglobal.booster.kotlinx.touch
-import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.ClassEmitter
+import com.didiglobal.booster.transform.AbstractTransformContext
 import com.didiglobal.booster.transform.Transformer
 import com.didiglobal.booster.transform.artifactManager
 import com.didiglobal.booster.transform.util.CompositeCollector
@@ -65,13 +65,13 @@ abstract class BoosterTransformTask : DefaultTask() {
     @TaskAction
     fun taskAction() {
         val generated = GeneratedClasses()
-        val context = object : AbstractTransformContext(
+        val context = object : ClassEmitter by generated, AbstractTransformContext(
             applicationId,
             variant.name,
             bootClasspath.get().map(RegularFile::getAsFile),
             compileClasspath,
             compileClasspath
-        ), ClassEmitter by generated {
+        ) {
             override val projectDir = project.projectDir
             override val artifacts = variant.artifactManager
             override val isDebuggable: Boolean = variant.isDebuggable
