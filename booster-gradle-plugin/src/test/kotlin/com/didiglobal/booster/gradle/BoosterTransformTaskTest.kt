@@ -3,6 +3,8 @@ package com.didiglobal.booster.gradle
 import org.gradle.testfixtures.ProjectBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class BoosterTransformTaskTest {
 
@@ -36,6 +38,16 @@ class BoosterTransformTaskTest {
 
         val settings = task.inputs.properties["transformProperties"]
         assertEquals(mapOf("myplugin.level" to "7", "myplugin.flag" to "true"), settings)
+    }
+
+    @Test
+    fun `cache restoration fails if a configured transformer disappears`() {
+        val project = ProjectBuilder.builder().build()
+        val task = project.tasks.create("transform", BoosterTransformTask::class.java)
+        task.transformerProviders.set(listOf("com.example.MissingTransformer"))
+
+        val error = assertFailsWith<IllegalStateException> { task.taskAction() }
+        assertTrue(error.message.orEmpty().contains("com.example.MissingTransformer"))
     }
 
 }
