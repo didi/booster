@@ -3,7 +3,7 @@ package com.didiglobal.booster.transform.util
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
-import java.io.InputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.concurrent.ExecutionException
@@ -13,12 +13,11 @@ import java.util.jar.JarFile
 import java.util.jar.JarInputStream
 import java.util.jar.JarOutputStream
 import java.util.jar.Manifest
-import java.util.zip.ZipEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
-import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class JarManifestTest {
 
@@ -37,6 +36,8 @@ class JarManifestTest {
             files.forEach { (name, bytes) ->
                 entries[name] = Attributes().apply {
                     putValue("SHA-256-Digest", digest(bytes))
+                    putValue("SHA1-Digest", digest(bytes, "SHA-1"))
+                    putValue("SHA-384-Digest", digest(bytes, "SHA-384"))
                     putValue("X-Source", name)
                 }
             }
@@ -63,30 +64,68 @@ class JarManifestTest {
                 assertEquals((if (name.endsWith(".class")) input + 42.toByte() else input).toList(), bytes.toList())
                 assertEquals(name, attributes.getValue("X-Source"))
                 assertEquals(digest(bytes), attributes.getValue("SHA-256-Digest"), name)
+                assertEquals(digest(bytes, "SHA-1"), attributes.getValue("SHA1-Digest"), name)
+                assertEquals(digest(bytes, "SHA-384"), attributes.getValue("SHA-384-Digest"), name)
             }
             assertEquals(files.keys, names)
         }
     }
 
     @Test
-    fun `input verification failures are preserved`() {
-        val source = folder.newFile("invalid.jar")
+    fun `signed input is verified before publishing the new manifest or classes`() {
+        val source = folder.newFile("source.jar")
         JarOutputStream(source.outputStream()).use { jar ->
             jar.putNextEntry(JarEntry("Example.class"))
             jar.write(1)
         }
-        val failure = SecurityException("Digest error")
-        val input = object : JarFile(source) {
-            override fun getInputStream(entry: ZipEntry): InputStream = object : InputStream() {
-                override fun read(): Int = throw failure
+        val store = File(folder.root, "test.p12").absolutePath
+        val password = java.util.UUID.randomUUID().toString()
+        jdkTool("keytool", "-genkeypair", "-alias", "test", "-keyalg", "RSA", "-dname", "CN=Test",
+                "-storetype", "PKCS12", "-keystore", store, "-storepass", password)
+        jdkTool("jarsigner", "-keystore", store, "-storepass", password, "-digestalg", "SHA-512",
+                source.absolutePath, "test")
+
+        val verified = folder.newFile("verified.jar")
+        source.transform(verified) { it + 2.toByte() }
+        JarFile(verified).use { jar ->
+            assertEquals(digest(byteArrayOf(1, 2), "SHA-512"),
+                    jar.manifest.getAttributes("Example.class").getValue("SHA-512-Digest"))
+        }
+
+        // Make a negative test fixture with a mismatched payload under the test signature.
+        val invalid = folder.newFile("invalid.jar")
+        JarFile(source).use { signed ->
+            JarOutputStream(invalid.outputStream()).use { jar ->
+                signed.entries().asSequence().forEach { entry ->
+                    jar.putNextEntry(JarEntry(entry.name))
+                    signed.getInputStream(entry).use { it.copyTo(jar) }
+                    if (entry.name == "Example.class") {
+                        assertNotNull(entry.codeSigners)
+                        jar.write(42)
+                    }
+                    jar.closeEntry()
+                }
             }
         }
+        val result = ByteArrayOutputStream()
         val error = assertFailsWith<ExecutionException> {
-            input.use { it.transform(ByteArrayOutputStream()) }
+            JarFile(invalid).use { it.transform(result) }
         }
-        assertSame(failure, error.cause?.cause)
+        assertTrue(error.cause?.cause is SecurityException, error.toString())
+        JarInputStream(result.toByteArray().inputStream()).use { jar ->
+            assertEquals(null, jar.manifest)
+            assertEquals(null, jar.nextJarEntry)
+        }
     }
 
-    private fun digest(bytes: ByteArray) =
-            Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes))
+    private fun jdkTool(tool: String, vararg args: String) {
+        val executable = if (File.separatorChar == '\\') "$tool.exe" else tool
+        val path = File(System.getProperty("java.home"), "bin/$executable")
+        val process = ProcessBuilder(path.absolutePath, *args).redirectErrorStream(true).start()
+        val log = process.inputStream.bufferedReader().use { it.readText() }
+        assertEquals(0, process.waitFor(), log)
+    }
+
+    private fun digest(bytes: ByteArray, algorithm: String = "SHA-256") =
+            Base64.getEncoder().encodeToString(MessageDigest.getInstance(algorithm).digest(bytes))
 }
