@@ -1,2 +1,9 @@
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
 rootProject.name = 'booster-r-inline-sample'
 include ':app'
