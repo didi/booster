@@ -47,9 +47,14 @@ abstract class BoosterTransformTask : DefaultTask() {
     @get:Input
     abstract val boosterProperties: MapProperty<String, String>
 
+    /** Additional settings for third-party transformers. */
+    @get:Input
+    abstract val transformProperties: MapProperty<String, String>
+
     init {
         val owner = project
         boosterProperties.convention(owner.provider { owner.boosterProperties })
+        transformProperties.convention(owner.provider { owner.transformProperties })
     }
 
     @get:Internal
@@ -97,6 +102,7 @@ abstract class BoosterTransformTask : DefaultTask() {
 
     @TaskAction
     fun taskAction() {
+        val settings = transformProperties.get() + boosterProperties.get()
         val context = object : AbstractTransformContext(
             applicationId,
             variantName,
@@ -109,7 +115,7 @@ abstract class BoosterTransformTask : DefaultTask() {
             override val isDebuggable: Boolean = debuggable
             override val isDataBindingEnabled: Boolean = dataBindingEnabled
 
-            private fun property(name: String) = boosterProperties.get()[name] ?: providers.gradleProperty(name).orNull
+            private fun property(name: String) = settings[name] ?: providers.gradleProperty(name).orNull
 
             override fun hasProperty(name: String): Boolean = property(name) != null
             override fun <T> getProperty(name: String, default: T): T = property(name).toProperty(default)

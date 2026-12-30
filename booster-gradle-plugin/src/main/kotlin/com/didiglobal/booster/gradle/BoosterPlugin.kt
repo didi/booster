@@ -279,6 +279,24 @@ internal val Project.boosterProperties: Map<String, String>
         it.value.toString()
     }
 
+/**
+ * Only namespaced scalar extras are implicit transformer inputs. Gradle also puts user-level
+ * properties in ext, so leave those to ProviderFactory instead of copying them into the task.
+ */
+internal val Project.transformProperties: Map<String, String>
+    get() {
+        val settings = mutableMapOf<String, String>()
+        for (owner in generateSequence(this) { it.parent }.toList().asReversed()) {
+            for ((name, value) in owner.extensions.extraProperties.properties) {
+                if ('.' !in name || name.startsWith(PROPERTY_PREFIX)) continue
+                if (value !is String && value !is Number && value !is Boolean) continue
+                if (owner.providers.gradleProperty(name).orNull == value) continue
+                settings[name] = value.toString()
+            }
+        }
+        return settings
+    }
+
 private val Project.isDataBindingEnabled: Boolean
     get() = try {
         (extensions.findByName("android") as? CommonExtension<*, *, *, *>)?.dataBinding?.enable == true
