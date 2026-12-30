@@ -1,0 +1,11 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.2.0'
+        classpath 'com.didiglobal.booster:booster-gradle-plugin:5.3.3'
+        classpath 'com.didiglobal.booster:booster-transform-r-inline:5.3.3'
+    }
+}

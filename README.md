@@ -232,6 +232,7 @@ About the details, please see [Migrate from Booster 4.x to 5.x](https://booster.
 
 ## Samples | 示例
 
+- [Android app with resource ID inlining | 资源 ID 内联示例](./samples/r-inline)
 - [transformer-with-asm](https://github.com/boostersamples/transformer-with-asm)
 - [transformer-with-javassist](https://github.com/boostersamples/transformer-with-javassist)
 
