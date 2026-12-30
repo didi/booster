@@ -179,19 +179,16 @@ abstract class BoosterTransformTask : DefaultTask() {
     }
 
     fun File.transform(creator: ParallelScatterZipCreator, name: String, transformer: (ByteArray) -> ByteArray) {
-        if (entries.contains(name)) {
+        // Directory and jar inputs are submitted concurrently. Reserve the path before queuing work.
+        if (!entries.add(name)) {
             return
         }
-        this.inputStream().use {
-            val inputStreamSupplier = {
-                transformer(readBytes()).inputStream()
-            }
-            val jarArchiveEntry = JarArchiveEntry(name).apply {
-                method = JarArchiveEntry.DEFLATED
-            }
-            creator.addArchiveEntry(jarArchiveEntry, inputStreamSupplier)
+        val entry = JarArchiveEntry(name).apply {
+            method = JarArchiveEntry.DEFLATED
         }
-        entries.add(name)
+        creator.addArchiveEntry(entry) {
+            transformer(readBytes()).inputStream()
+        }
     }
 
     fun ZipInputStream.transform(
@@ -202,8 +199,7 @@ abstract class BoosterTransformTask : DefaultTask() {
         while (true) {
             val next = nextEntry ?: break
             val entry = next.takeIf(::isValidate) ?: continue
-            if (!entries.contains(entry.name)) {
-                entries.add(entry.name)
+            if (entries.add(entry.name)) {
                 val zae = entryFactory(entry)
                 val data = readBytes()
                 val stream = InputStreamSupplier {
