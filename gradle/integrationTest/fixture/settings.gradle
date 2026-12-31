@@ -1,0 +1,16 @@
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'booster-end-to-end'
+include ':app', ':library', ':core'
+
+// -Pdynamic_feature=true adds an on-demand feature module, which also switches R inlining to its
+// conservative mode: other splits read the base module's R fields, so those classes must stay.
+if (providers.gradleProperty('dynamic_feature').getOrElse('false') == 'true') {
+    include ':feature'
+}

@@ -13,7 +13,7 @@ Booster is an open-source Android application quality optimization framework fro
 - **Language**: Kotlin (primary) + Java
 - **Build**: Gradle 8.5 + Kotlin DSL
 - **Bytecode**: ASM + Javassist 3.30.2-GA
-- **Compatibility**: AGP 8.0 ~ 9.0 (v8_0, v8_1, v8_2, v8_3, v8_4, v8_5, v8_6, v8_7, v8_8, v8_9, v8_10, v8_12, v9_0)
+- **Compatibility**: AGP 8.0 ~ 9.5 (v8_0 ~ v8_13, v9_0 ~ v9_5)
 - **Publishing**: Maven Central (com.didiglobal.booster)
 
 ## Module Architecture
@@ -35,8 +35,8 @@ Booster is an open-source Android application quality optimization framework fro
 ### AGP Compatibility Layer
 - `booster-android-gradle-api` - API abstraction
 - `booster-android-gradle-compat` - Compatibility support
-- `booster-android-gradle-v8_*` - AGP version adapters (v8_0 ~ v8_12)
-- `booster-android-gradle-v9_0` - AGP 9.0 adapter
+- `booster-android-gradle-v8_*` - AGP version adapters (v8_0 ~ v8_13)
+- `booster-android-gradle-v9_*` - AGP 9 adapters (v9_0 ~ v9_5)
 
 ### Transform Implementations
 - `booster-transform-thread` - Multi-threading optimization
@@ -112,9 +112,13 @@ AGP 8.9+ is compiled with Kotlin 2.0, producing Kotlin metadata incompatible wit
 | AGP Version | Minimum Gradle Version |
 |-------------|------------------------|
 | 8.0 - 8.8   | 8.0+                   |
-| 8.9 - 8.11  | 8.11.1+                |
-| 8.12        | 8.13+                  |
+| 8.9 - 8.10  | 8.11.1+                |
+| 8.11 - 8.13 | 8.13+                  |
 | 9.0         | 9.1+                   |
+| 9.1         | 9.3.1+                 |
+| 9.2         | 9.4.1+                 |
+| 9.3         | 9.5.0+                 |
+| 9.4 - 9.5   | 9.6.0+                 |
 
 ### Adding New AGP Version Support
 

@@ -41,6 +41,12 @@ interface BoosterInstrumentationParameters : InstrumentationParameters {
     @get:Input
     val dynamicFeatureBuild: Property<Boolean>
 
+    /**
+     * Whether the dependencies of the variant are instrumented as well, i.e. `InstrumentationScope.ALL`
+     */
+    @get:Input
+    val dependenciesInstrumented: Property<Boolean>
+
     @get:Input
     val debuggable: Property<Boolean>
 

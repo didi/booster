@@ -63,9 +63,13 @@ The following table lists which version of Gradle is required for each version o
 
 | Android Gradle Plugin | Gradle  | Booster |
 |:---------------------:|:-------:|:-------:|
+|       9.4-9.5         | 9.6.0+  |  next   |
+|          9.3          | 9.5.0+  |  next   |
+|          9.2          | 9.4.1+  |  next   |
+|          9.1          | 9.3.1+  |  next   |
 |         9.0.x         |  9.1+   | 5.2.0+  |
-|         8.12          |  8.13+  | 5.2.0+  |
-|        8.9-8.11       | 8.11.1+ | 5.2.0+  |
+|      8.11-8.13        |  8.13+  | 5.2.0+  |
+|       8.9-8.10        | 8.11.1+ | 5.2.0+  |
 |          8.8          | 8.10.2+ | 5.2.0+  |
 |          8.7          |  8.9+   | 5.2.0+  |
 |          8.6          |  8.7+   | 5.2.0+  |
@@ -188,6 +192,26 @@ Since *5.3.0*, *Booster* has two modes to transform classes, and chooses one aut
 > - `instrumentation`：通过 [AGP instrumentation](https://developer.android.com/reference/tools/gradle-api/current/com/android/build/api/variant/Instrumentation) 逐个转换 class，输入的边界（工程 class、子工程和外部依赖）得以保留，因此增量构建时只有变化的 class 和 jar 会被重新转换和 DEX。当所有 Transformer 都声明 `TransformScope.CLASS` 时选用，内置的 `booster-transform-*` 模块均满足。
 > - `scoped-artifacts`：将所有 class 聚合为单个 jar，Transformer 拥有全程序视图（完整 classpath、`Collector`、所有产物），但单个 class 的变化会导致整个 jar 重新 DEX，详见 [#498](https://github.com/didi/booster/issues/498)。当任一 Transformer 声明 `TransformScope.PROGRAM`（SPI 的默认值，`JavassistTransformer` 始终如此）时选用。
 
+An application or dynamic feature variant which depends on other projects of the build is transformed in `scoped-artifacts` mode as well, even if all transformers declare `TransformScope.CLASS`, and the build says so:
+
+```
+Booster transforms variant `debug` of :app in `scoped-artifacts` mode: it depends on other projects, ...
+```
+
+To transform the artifact of a project, e.g. to dex a library module with desugaring, *AGP* asks *Gradle* for the instrumented dependencies of that project, and *Gradle* instruments the external ones before the merged manifest and the symbol list of the application are produced. A transformer which reads them through `TransformContext.artifacts` then fails in a clean build, or sees the files of the previous build in an incremental one. Nothing can be ordered before that step, so *Booster* doesn't instrument such variants. Library variants and applications without project dependencies are not affected, they are still instrumented.
+
+`-Pbooster.transform.mode=instrumentation` forces instrumentation for such variants. It's only safe if none of the transformers reads `TransformContext.artifacts`: among the built-in ones those are `booster-transform-toast`, `booster-transform-logcat` and `booster-transform-media-player`. Otherwise the build fails with `Artifact ... is not produced yet` when an artifact is read too early in a clean build, but stale artifacts in incremental builds can't be detected.
+
+> 依赖了其它工程模块的 application 或 dynamic feature 变体，即使所有 Transformer 都声明了 `TransformScope.CLASS`，也会以 `scoped-artifacts` 模式转换，构建日志中会有如下提示：
+>
+> ```
+> Booster transforms variant `debug` of :app in `scoped-artifacts` mode: it depends on other projects, ...
+> ```
+>
+> 为了转换工程模块的产物（例如对库模块做带 desugaring 的 DEX），*AGP* 需要该模块的依赖的插桩结果，而 *Gradle* 会在 application 的合并清单和符号表（R.txt）生成之前就对其中的外部依赖进行插桩。此时通过 `TransformContext.artifacts` 读取这些产物的 Transformer 在 clean build 中会失败，在增量构建中则会读到上一次构建的文件。这一步无法通过任务依赖来排序，所以 *Booster* 不对这类变体使用 instrumentation。库模块的变体以及没有工程依赖的 application 不受影响，仍然使用 instrumentation。
+>
+> 可以通过 `-Pbooster.transform.mode=instrumentation` 强制这类变体使用 instrumentation，但只有在所有 Transformer 都不读取 `TransformContext.artifacts` 时才是安全的：内置的 Transformer 中只有 `booster-transform-toast`、`booster-transform-logcat` 和 `booster-transform-media-player` 满足。否则，clean build 中过早读取产物时构建会以 `Artifact ... is not produced yet` 失败，而增量构建中读到过期产物的情况无法检测。
+
 Custom transformers which transform each class independently should declare `TransformScope.CLASS` to keep incremental builds fast:
 
 > 逐个 class 独立转换的自定义 Transformer 应当声明 `TransformScope.CLASS` 以保持增量构建的速度：
@@ -210,7 +234,7 @@ The differences between the two modes | 两种模式的差异：
 |---|---|---|
 | Incremental build | only changed classes/jars are re-transformed and re-dexed | the whole merged jar is re-dexed |
 | `TransformContext.klassPool` | backed by AGP class hierarchy | backed by `URLClassLoader` |
-| `TransformContext.artifacts` | `MERGED_MANIFESTS`, `SYMBOL_LIST` only | all artifacts |
+| `TransformContext.artifacts` | `MERGED_MANIFESTS`, `SYMBOL_LIST` only, and only reliable for variants without project dependencies | all artifacts |
 | `TransformContext.dependencies` | identifiers of runtime dependencies, e.g. `androidx.core:core:1.12.0` | paths of input jars |
 | `TransformContext.compileClasspath` / `runtimeClasspath` | empty | input jars and directories |
 | `Collector` | not supported | supported |

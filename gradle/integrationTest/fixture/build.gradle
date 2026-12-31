@@ -1,0 +1,21 @@
+// A small but realistic multi-module app used by BoosterEndToEndTest.
+// Booster and the Android Gradle Plugin versions are injected with -P by the test.
+buildscript {
+    repositories {
+        mavenLocal()
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath "com.android.tools.build:gradle:${agp_version}"
+        classpath "com.didiglobal.booster:booster-gradle-plugin:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-activity-thread:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-finalizer-watchdog-daemon:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-logcat:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-media-player:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-r-inline:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-res-check:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-thread:${booster_version}"
+        classpath "com.didiglobal.booster:booster-transform-toast:${booster_version}"
+    }
+}

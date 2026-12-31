@@ -11,6 +11,9 @@ enum class TransformScope {
      * Each class is transformed independently, the transformer only requires the class being transformed,
      * the class hierarchy ([TransformContext.klassPool]), the merged manifests and the symbol list.
      * Such transformers can be applied class by class with AGP instrumentation, which keeps incremental builds fast.
+     *
+     * A variant which instruments its dependencies and depends on other projects is not instrumented though:
+     * the dependencies of those projects are instrumented before the merged manifests and the symbol list are produced.
      */
     CLASS,
 
