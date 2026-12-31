@@ -25,6 +25,8 @@ import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
+import org.gradle.api.artifacts.Configuration
+import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.file.FileCollection
@@ -96,10 +98,11 @@ class BoosterPlugin : Plugin<Project> {
         }
 
         val transformers = loadTransformers(classLoader)
-        val mode = resolveTransformMode(project.findProperty(PROPERTY_TRANSFORM_MODE)?.toString(), transformers)
+        val requested = project.findProperty(PROPERTY_TRANSFORM_MODE)?.toString()
+        val mode = resolveTransformMode(requested, transformers)
         project.logger.lifecycle(describeTransformScope(project.path, mode, transformers))
         when (mode) {
-            TRANSFORM_MODE_INSTRUMENTATION -> registerInstrumentation(project, classLoader)
+            TRANSFORM_MODE_INSTRUMENTATION -> registerInstrumentation(project, classLoader, requested == TRANSFORM_MODE_INSTRUMENTATION)
             TRANSFORM_MODE_SCOPED_ARTIFACTS -> registerScopedArtifactsTransform(project, classLoader)
         }
     }
@@ -107,8 +110,11 @@ class BoosterPlugin : Plugin<Project> {
     /**
      * Transforms classes one by one with AGP instrumentation, the boundaries of the inputs are preserved,
      * so that only the changed classes/jars are re-instrumented and re-dexed in incremental builds.
+     *
+     * A variant which instruments its dependencies and depends on other projects is transformed with
+     * [ScopedArtifacts] instead, unless instrumentation is [forced], see [instrumentsDependenciesTooEarly]
      */
-    private fun registerInstrumentation(project: Project, classLoader: ClassLoader) {
+    private fun registerInstrumentation(project: Project, classLoader: ClassLoader, forced: Boolean) {
         val androidComponents = project.extensions.getByType(AndroidComponentsExtension::class.java)
         val service = project.gradle.sharedServices.registerIfAbsent(
             BoosterInstrumentationService.nameOf(project.path),
@@ -117,9 +123,16 @@ class BoosterPlugin : Plugin<Project> {
         val inputsOfInstrumentedDependencies = project.dependOnInputsOfInstrumentedDependencies()
 
         androidComponents.onVariants { variant ->
-            service.get().register(project.path, variant.name, loadTransformers(classLoader))
-
             val scope = if (variant is LibraryVariant) InstrumentationScope.PROJECT else InstrumentationScope.ALL
+            if (scope == InstrumentationScope.ALL && variant.runtimeConfiguration.instrumentsDependenciesTooEarly) {
+                project.logger.lifecycle(describeProjectDependencies(project.path, variant.name, forced))
+                if (!forced) {
+                    transformScopedArtifacts(project, classLoader, androidComponents, variant)
+                    return@onVariants
+                }
+            }
+
+            service.get().register(project.path, variant.name, loadTransformers(classLoader))
             val mergedManifests = variant.mergedManifests
             val symbolList = variant.symbolList
             if (scope == InstrumentationScope.ALL) {
@@ -130,6 +143,7 @@ class BoosterPlugin : Plugin<Project> {
                 params.variantName.set(variant.name)
                 params.applicationId.set(variant.namespace)
                 params.dynamicFeatureBuild.set(variant.isDynamicFeatureBuild)
+                params.dependenciesInstrumented.set(scope == InstrumentationScope.ALL)
                 params.debuggable.set(variant.isDebuggable)
                 params.dataBindingEnabled.set(project.isDataBindingEnabled)
                 params.properties.set(project.boosterProperties)
@@ -150,36 +164,45 @@ class BoosterPlugin : Plugin<Project> {
     private fun registerScopedArtifactsTransform(project: Project, classLoader: ClassLoader) {
         val androidComponents = project.extensions.getByType(AndroidComponentsExtension::class.java)
         androidComponents.onVariants { variant ->
-            val transform = project.tasks.register(
-                "transform${variant.name.capitalized()}ClassesWithBooster",
-                BoosterTransformTask::class.java
-            ) {
-                // A parent project can supply Booster while a child adds its own providers.
-                val scripts = generateSequence(project) { owner -> owner.parent }.toList().asReversed()
-                it.transformerClasspath.from(scripts.map { owner ->
-                    owner.buildscript.configurations.getByName(ScriptHandler.CLASSPATH_CONFIGURATION)
-                })
-                it.discoverTransformers(classLoader)
-                it.variantName = variant.name
-                it.dynamicFeatureBuild = variant.isDynamicFeatureBuild
-                it.debuggable = variant.isDebuggable
-                it.dataBindingEnabled = project.isDataBindingEnabled
-                it.projectDirectory.set(project.layout.projectDirectory)
-                it.artifactManager = variant.artifactManager
-                if (variant is ApplicationVariant || variant is DynamicFeatureVariant || variant is LibraryVariant) {
-                    it.inputs.files(variant.mergedManifests, variant.symbolList, variant.mergedRes)
-                }
-                it.applicationId = variant.namespace.get()
-                it.bootClasspath = androidComponents.sdkComponents.bootClasspath
-            }
-            variant.artifacts.forScope(ScopedArtifacts.Scope.ALL)
-                .use(transform).toTransform(
-                    ScopedArtifact.CLASSES,
-                    BoosterTransformTask::allJars,
-                    BoosterTransformTask::allDirectories,
-                    BoosterTransformTask::output
-                )
+            transformScopedArtifacts(project, classLoader, androidComponents, variant)
         }
+    }
+
+    private fun transformScopedArtifacts(
+        project: Project,
+        classLoader: ClassLoader,
+        androidComponents: AndroidComponentsExtension<*, *, *>,
+        variant: Variant
+    ) {
+        val transform = project.tasks.register(
+            "transform${variant.name.capitalized()}ClassesWithBooster",
+            BoosterTransformTask::class.java
+        ) {
+            // A parent project can supply Booster while a child adds its own providers.
+            val scripts = generateSequence(project) { owner -> owner.parent }.toList().asReversed()
+            it.transformerClasspath.from(scripts.map { owner ->
+                owner.buildscript.configurations.getByName(ScriptHandler.CLASSPATH_CONFIGURATION)
+            })
+            it.discoverTransformers(classLoader)
+            it.variantName = variant.name
+            it.dynamicFeatureBuild = variant.isDynamicFeatureBuild
+            it.debuggable = variant.isDebuggable
+            it.dataBindingEnabled = project.isDataBindingEnabled
+            it.projectDirectory.set(project.layout.projectDirectory)
+            it.artifactManager = variant.artifactManager
+            if (variant is ApplicationVariant || variant is DynamicFeatureVariant || variant is LibraryVariant) {
+                it.inputs.files(variant.mergedManifests, variant.symbolList, variant.mergedRes)
+            }
+            it.applicationId = variant.namespace.get()
+            it.bootClasspath = androidComponents.sdkComponents.bootClasspath
+        }
+        variant.artifacts.forScope(ScopedArtifacts.Scope.ALL)
+            .use(transform).toTransform(
+                ScopedArtifact.CLASSES,
+                BoosterTransformTask::allJars,
+                BoosterTransformTask::allDirectories,
+                BoosterTransformTask::output
+            )
     }
 
 }
@@ -234,6 +257,33 @@ internal fun resolveTransformMode(mode: String?, transformers: Collection<Transf
     null, "", TRANSFORM_MODE_AUTO -> if (transformers.all { it.scope == TransformScope.CLASS }) TRANSFORM_MODE_INSTRUMENTATION else TRANSFORM_MODE_SCOPED_ARTIFACTS
     TRANSFORM_MODE_INSTRUMENTATION, TRANSFORM_MODE_SCOPED_ARTIFACTS -> mode
     else -> throw GradleException("Unsupported $PROPERTY_TRANSFORM_MODE `$mode`, expected `$TRANSFORM_MODE_AUTO`, `$TRANSFORM_MODE_INSTRUMENTATION` or `$TRANSFORM_MODE_SCOPED_ARTIFACTS`")
+}
+
+/**
+ * To transform the artifact of a project (e.g. to dex a library module with desugaring), AGP asks Gradle for
+ * the instrumented form of the dependencies of that project, and Gradle instruments the external ones as soon as
+ * it resolves them: it only waits for what produces those artifacts, not for the parameters of instrumentation.
+ * The merged manifest and the symbol list might then be missing, or left over from the previous build,
+ * and nothing can be ordered before that step: it's neither a task nor does it depend on any.
+ *
+ * Variants without project dependencies are safe, all of their dependencies are instrumented by the tasks
+ * which [dependOnInputsOfInstrumentedDependencies] takes care of.
+ */
+internal val Configuration.instrumentsDependenciesTooEarly: Boolean
+    get() = allDependencies.any { it is ProjectDependency }
+
+/**
+ * Describes how the variant which depends on other projects is transformed
+ */
+internal fun describeProjectDependencies(projectPath: String, variantName: String, forced: Boolean): String {
+    val variant = "variant `$variantName` of $projectPath"
+    val reason = "it depends on other projects, and AGP instruments their dependencies before the merged manifest and the symbol list of $projectPath are produced"
+    return when {
+        forced -> "WARNING: `$TRANSFORM_MODE_INSTRUMENTATION` mode is forced by $PROPERTY_TRANSFORM_MODE for $variant, but $reason. " +
+                "The transformers which read those artifacts fail or see the files of the previous build"
+        else -> "Booster transforms $variant in `$TRANSFORM_MODE_SCOPED_ARTIFACTS` mode: $reason. " +
+                "Incremental builds are slower in this mode, set $PROPERTY_TRANSFORM_MODE=$TRANSFORM_MODE_INSTRUMENTATION if none of the transformers reads those artifacts"
+    }
 }
 
 /**

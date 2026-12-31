@@ -7,6 +7,7 @@ import com.didiglobal.booster.transform.ArtifactManager
 import com.didiglobal.booster.transform.Klass
 import com.didiglobal.booster.transform.KlassPool
 import com.didiglobal.booster.transform.Transformer
+import org.gradle.api.GradleException
 import org.gradle.api.file.RegularFile
 import org.gradle.api.logging.Logging
 import org.gradle.api.services.BuildService
@@ -65,11 +66,22 @@ internal class TransformUnit(private val transformers: Collection<Transformer>) 
     @Volatile
     private var context: InstrumentationTransformContext? = null
 
+    private var reported = false
+
     private fun prepare(params: BoosterInstrumentationParameters): InstrumentationTransformContext {
         return context ?: synchronized(this) {
             context ?: InstrumentationTransformContext(params).also { ctx ->
-                transformers.forEach {
-                    it.onPreTransform(ctx)
+                try {
+                    transformers.forEach {
+                        it.onPreTransform(ctx)
+                    }
+                } catch (e: ArtifactNotProducedException) {
+                    // AGP wraps the exception and Gradle doesn't print the causes of what AGP throws
+                    if (!reported) {
+                        reported = true
+                        logger.error(e.message)
+                    }
+                    throw e
                 }
                 context = ctx
             }
@@ -127,15 +139,39 @@ internal class InstrumentationTransformContext(params: BoosterInstrumentationPar
      * Only the artifacts which are declared as inputs of instrumentation are available,
      * the others are either produced after instrumentation (e.g. APK) or too expensive to be inputs (e.g. merged resources)
      */
-    private val artifactFiles: Map<String, List<File>> = mapOf(
-        ArtifactManager.MERGED_MANIFESTS to params.mergedManifests.files.flatMap { it.manifests() },
-        ArtifactManager.SYMBOL_LIST to params.symbolList.files.toList()
+    private val artifactFiles: Map<String, Lazy<List<File>>> = mapOf(
+        ArtifactManager.MERGED_MANIFESTS to lazy {
+            params.mergedManifests.files.produced(ArtifactManager.MERGED_MANIFESTS).flatMap { it.manifests() }
+        },
+        ArtifactManager.SYMBOL_LIST to lazy {
+            params.symbolList.files.produced(ArtifactManager.SYMBOL_LIST)
+        }
     )
 
+    private val projectPath: String = params.projectPath.get()
+
+    private val dependenciesInstrumented: Boolean = params.dependenciesInstrumented.getOrElse(false)
+
     override val artifacts: ArtifactManager = object : ArtifactManager {
-        override fun get(type: String): Collection<File> = artifactFiles[type] ?: emptyList<File>().also {
+        override fun get(type: String): Collection<File> = artifactFiles[type]?.value ?: emptyList<File>().also {
             logger.warn("Artifact $type is not available in $TRANSFORM_MODE_INSTRUMENTATION mode, set $PROPERTY_TRANSFORM_MODE=$TRANSFORM_MODE_SCOPED_ARTIFACTS to access it")
         }
+    }
+
+    /**
+     * The dependencies of project modules are instrumented before the tasks of the variant run,
+     * see [instrumentsDependenciesTooEarly], fail with the way out instead of a missing file,
+     * or worse, a transformer which silently does nothing.
+     */
+    private fun Collection<File>.produced(type: String): List<File> {
+        val missing = firstOrNull { !it.exists() }
+        if (dependenciesInstrumented && missing != null) {
+            throw ArtifactNotProducedException("Artifact $type of variant `$name` of $projectPath is not produced yet: $missing. "
+                    + "AGP instruments the dependencies of project modules before the tasks of $projectPath run, "
+                    + "the artifacts are not reliable in `$TRANSFORM_MODE_INSTRUMENTATION` mode for a variant which depends on other projects, "
+                    + "set $PROPERTY_TRANSFORM_MODE=$TRANSFORM_MODE_SCOPED_ARTIFACTS or leave it unset.")
+        }
+        return toList()
     }
 
     private val currentClassContext = ThreadLocal<ClassContext>()
@@ -168,6 +204,11 @@ internal class InstrumentationTransformContext(params: BoosterInstrumentationPar
     }
 
 }
+
+/**
+ * Thrown when a transformer reads an artifact before the task which produces it has run
+ */
+internal class ArtifactNotProducedException(message: String) : GradleException(message)
 
 @Suppress("UNCHECKED_CAST")
 internal fun <T> String?.toProperty(default: T): T {

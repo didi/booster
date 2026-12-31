@@ -6,9 +6,11 @@ import com.didiglobal.booster.transform.TransformListener
 import com.didiglobal.booster.transform.TransformScope
 import com.didiglobal.booster.transform.Transformer
 import org.gradle.api.GradleException
+import org.gradle.testfixtures.ProjectBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class TransformModeTest {
@@ -64,6 +66,35 @@ class TransformModeTest {
         assertFailsWith<GradleException> {
             resolveTransformMode("jar", listOf(classScoped))
         }
+    }
+
+
+    @Test
+    fun `only a variant with project dependencies instruments dependencies too early`() {
+        val root = ProjectBuilder.builder().build()
+        val library = ProjectBuilder.builder().withName("library").withParent(root).build()
+        val app = ProjectBuilder.builder().withName("app").withParent(root).build()
+        val implementation = app.configurations.create("implementation")
+        val runtimeClasspath = app.configurations.create("runtimeClasspath") {
+            it.extendsFrom(implementation)
+        }
+
+        app.dependencies.add("implementation", "com.google.code.gson:gson:2.10.1")
+        assertFalse(runtimeClasspath.instrumentsDependenciesTooEarly)
+
+        // inherited project dependencies count as well
+        app.dependencies.add("implementation", app.dependencies.project(mapOf("path" to library.path)))
+        assertTrue(runtimeClasspath.instrumentsDependenciesTooEarly)
+    }
+
+    @Test
+    fun `the mode of a variant with project dependencies is explained`() {
+        val fallback = describeProjectDependencies(":app", "debug", false)
+        assertTrue(fallback.startsWith("Booster transforms variant `debug` of :app in `scoped-artifacts` mode"), fallback)
+        assertTrue(fallback.contains("booster.transform.mode=instrumentation"), fallback)
+
+        val forced = describeProjectDependencies(":app", "debug", true)
+        assertTrue(forced.startsWith("WARNING: `instrumentation` mode is forced by booster.transform.mode for variant `debug` of :app"), forced)
     }
 
 }

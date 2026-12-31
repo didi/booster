@@ -3,6 +3,7 @@ package com.didiglobal.booster.gradle
 import org.gradle.testkit.runner.BuildResult
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
+import org.gradle.testkit.runner.UnexpectedBuildFailure
 import org.jf.dexlib2.dexbacked.DexBackedDexFile
 import org.jf.dexlib2.iface.ClassDef
 import org.jf.dexlib2.iface.Method
@@ -10,7 +11,6 @@ import org.jf.dexlib2.iface.instruction.ReferenceInstruction
 import org.jf.dexlib2.iface.reference.FieldReference
 import org.jf.dexlib2.iface.reference.MethodReference
 import org.jf.dexlib2.iface.reference.TypeReference
-import org.junit.Ignore
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -76,24 +76,54 @@ abstract class BoosterEndToEndTest(private val agpVersion: String, private val g
     open fun `scoped artifacts keep dynamic feature classes in their split`() = checkDynamicFeature(SCOPED_ARTIFACTS)
 
     /**
-     * Known issue. To dex a library module AGP needs the instrumented form of that module's own
-     * dependencies, and Gradle instruments the external ones as soon as it resolves them, before the
-     * merged manifest and R.txt of the app exist. A clean build then fails in `mergeExtDex` with a
-     * `FileNotFoundException` from a transformer's `onPreTransform`, or silently skips R inlining.
+     * To dex a library module AGP needs the instrumented form of that module's own dependencies, and
+     * Gradle instruments the external ones as soon as it resolves them, before the merged manifest and
+     * R.txt of the app exist. So by default a variant with project dependencies is not instrumented.
      */
     @Test
-    @Ignore("instrumentation reads the merged manifest before it is produced when a library module has external dependencies")
-    fun `instrumentation builds a library module with external dependencies`() {
+    fun `the default mode transforms an app with project dependencies with scoped artifacts`() {
         copyFixture()
-        projectDir.root.resolve("library/build.gradle").appendText("\ndependencies {\n    implementation 'com.google.code.gson:gson:2.10.1'\n}\n")
-        build(INSTRUMENTATION, "assembleDebug")
-        apk("app/build/outputs/apk/debug").assertThreadsAreOptimized("AGP $agpVersion, $INSTRUMENTATION, debug", WORKERS, LIBRARY_WORKERS, CORE_WORKERS)
+        addExternalDependencyToLibrary()
+        val result = build(null, "assembleDebug")
+        assertTrue("Booster transforms variant `debug` of :app in `$SCOPED_ARTIFACTS` mode" in result.output, "The fallback is not explained")
+        assertNotNull(result.task(":app:transformDebugClassesWithBooster"), "Found ${result.tasks.map { it.path }}")
+
+        val where = "AGP $agpVersion, default mode, debug"
+        val dex = apk("app/build/outputs/apk/debug")
+        dex.assertThreadsAreOptimized(where, WORKERS, LIBRARY_WORKERS, CORE_WORKERS)
+        dex.assertStartupHooksAreInstalled(where)
+        assertFalse(dex.method(LIBRARY_WORKERS, "name").readsResourceField(), "$where: LibraryWorkers.name() still reads an R field")
+    }
+
+    /**
+     * Instrumentation can still be forced. Whether the artifacts are produced in time is then up to
+     * Gradle, but the build must never fail with a bare `FileNotFoundException` or skip R inlining.
+     */
+    @Test
+    fun `forced instrumentation works or explains which artifact is missing`() {
+        copyFixture()
+        addExternalDependencyToLibrary()
+        val runner = runner(INSTRUMENTATION, "assembleDebug")
+        val result = try {
+            runner.build()
+        } catch (e: UnexpectedBuildFailure) {
+            val output = e.buildResult.output
+            assertTrue("of variant `debug` of :app is not produced yet" in output, output.takeLast(4000))
+            assertTrue("WARNING: `$INSTRUMENTATION` mode is forced by booster.transform.mode for variant `debug` of :app" in output, "The risk is not explained")
+            return
+        }
+        assertTrue("WARNING: `$INSTRUMENTATION` mode is forced by booster.transform.mode for variant `debug` of :app" in result.output, "The risk is not explained")
+        val where = "AGP $agpVersion, $INSTRUMENTATION, debug"
+        val dex = apk("app/build/outputs/apk/debug")
+        dex.assertThreadsAreOptimized(where, WORKERS, LIBRARY_WORKERS, CORE_WORKERS)
+        dex.assertStartupHooksAreInstalled(where)
+        assertFalse(dex.method(LIBRARY_WORKERS, "name").readsResourceField(), "$where: LibraryWorkers.name() still reads an R field")
     }
 
     @Test
     fun `scoped artifacts build a library module with external dependencies`() {
         copyFixture()
-        projectDir.root.resolve("library/build.gradle").appendText("\ndependencies {\n    implementation 'com.google.code.gson:gson:2.10.1'\n}\n")
+        addExternalDependencyToLibrary()
         build(SCOPED_ARTIFACTS, "assembleDebug")
         apk("app/build/outputs/apk/debug").assertThreadsAreOptimized("AGP $agpVersion, $SCOPED_ARTIFACTS, debug", WORKERS, LIBRARY_WORKERS, CORE_WORKERS)
     }
@@ -225,16 +255,22 @@ abstract class BoosterEndToEndTest(private val agpVersion: String, private val g
         projectDir.root.resolve("local.properties").writeText("sdk.dir=$sdk\n")
     }
 
-    private fun build(mode: String, vararg args: String): BuildResult = GradleRunner.create()
+    private fun addExternalDependencyToLibrary() {
+        projectDir.root.resolve("library/build.gradle").appendText("\ndependencies {\n    implementation 'com.google.code.gson:gson:2.10.1'\n}\n")
+    }
+
+    private fun build(mode: String?, vararg args: String): BuildResult = runner(mode, *args).build()
+
+    /** Without [mode] Booster chooses one itself. */
+    private fun runner(mode: String?, vararg args: String): GradleRunner = GradleRunner.create()
         .withProjectDir(projectDir.root)
         .withGradleVersion(gradleVersion)
-        .withArguments(args.toList() + listOf(
+        .withArguments(args.toList() + listOfNotNull(
             "-Pagp_version=$agpVersion",
             "-Pbooster_version=${System.getProperty("booster.version")}",
-            "-Pbooster.transform.mode=$mode",
+            mode?.let { "-Pbooster.transform.mode=$it" },
             "--stacktrace"
         ))
-        .build()
 
     private fun apk(dir: String): Dex {
         val apks = projectDir.root.resolve(dir).listFiles { file -> file.extension == "apk" } ?: emptyArray()
